@@ -29,7 +29,7 @@ import org.testcontainers.utility.DockerImageName;
 class PostgreSQLMigrationScriptIntegrationTests {
 
 	@Container
-	public static PostgreSQLContainer postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:18.1"));
+	public static PostgreSQLContainer postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:19.0"));
 
 	@Test
 	void migrationScriptShouldBeValid() {

@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @Testcontainers(disabledWithoutDocker = true)
 class JdbcPagingItemReaderPostgresQuotedSortKeyIntegrationTests {
 
-	private static final DockerImageName POSTGRESQL_IMAGE = DockerImageName.parse("postgres:17.5");
+	private static final DockerImageName POSTGRESQL_IMAGE = DockerImageName.parse("postgres:19.0");
 
 	@Container
 	public static PostgreSQLContainer postgres = new PostgreSQLContainer(POSTGRESQL_IMAGE);
