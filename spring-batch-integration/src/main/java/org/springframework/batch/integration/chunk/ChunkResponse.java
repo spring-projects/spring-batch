@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Dave Syer
  * @author Mahmoud Ben Hassine
+ * @author Taeik Lim
  *
  */
 public class ChunkResponse implements Serializable {
@@ -29,7 +30,7 @@ public class ChunkResponse implements Serializable {
 
 	private final boolean status;
 
-	private @Nullable final String message;
+	private final @Nullable String message;
 
 	private final boolean redelivered;
 

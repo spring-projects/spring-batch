@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Mahmoud Ben Hassine
  * @author Glenn Renfro
+ * @author Taeik Lim
  * @since 4.2
  */
 public final class BatchMetrics {
@@ -42,7 +43,8 @@ public final class BatchMetrics {
 	 * @param endTime the end time
 	 * @return the duration between start time and end time
 	 */
-	@Nullable public static Duration calculateDuration(@Nullable LocalDateTime startTime, @Nullable LocalDateTime endTime) {
+	public static @Nullable Duration calculateDuration(@Nullable LocalDateTime startTime,
+			@Nullable LocalDateTime endTime) {
 		if (startTime == null || endTime == null) {
 			return null;
 		}

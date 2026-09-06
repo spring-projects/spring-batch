@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Dave Syer
  * @author Mahmoud Ben Hassine
+ * @author Taeik Lim
  * @deprecated since 6.0 with no replacement. Scheduled for removal in 7.0.
  */
 @NullUnmarked
@@ -40,7 +41,7 @@ public class SkipWrapper<T> {
 	 * Public getter for the exception.
 	 * @return the exception
 	 */
-	@Nullable public Throwable getException() {
+	public @Nullable Throwable getException() {
 		return exception;
 	}
 

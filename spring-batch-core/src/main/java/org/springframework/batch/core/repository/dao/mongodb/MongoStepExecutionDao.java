@@ -30,6 +30,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * @author Mahmoud Ben Hassine
  * @author Yanming Zhou
  * @author Myeongha Shin
+ * @author Taeik Lim
  * @since 5.2.0
  */
 public class MongoStepExecutionDao extends AbstractMongoBatchMetadataDao implements StepExecutionDao {
@@ -94,9 +95,8 @@ public class MongoStepExecutionDao extends AbstractMongoBatchMetadataDao impleme
 				getCollectionName(STEP_EXECUTIONS_COLLECTION_NAME));
 	}
 
-	@Nullable
 	@Override
-	public StepExecution getStepExecution(long stepExecutionId) {
+	public @Nullable StepExecution getStepExecution(long stepExecutionId) {
 		Query query = query(where("stepExecutionId").is(stepExecutionId));
 		org.springframework.batch.core.repository.persistence.StepExecution stepExecution = this.mongoOperations
 			.findOne(query, org.springframework.batch.core.repository.persistence.StepExecution.class,
@@ -126,9 +126,8 @@ public class MongoStepExecutionDao extends AbstractMongoBatchMetadataDao impleme
 		// synchronizeStatus
 	}
 
-	@Nullable
 	@Override
-	public StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
+	public @Nullable StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
 		Query jobExecutionsQuery = query(where("jobInstanceId").is(jobInstance.getId()));
 		List<org.springframework.batch.core.repository.persistence.JobExecution> jobExecutions = this.mongoOperations
 			.find(jobExecutionsQuery, org.springframework.batch.core.repository.persistence.JobExecution.class,

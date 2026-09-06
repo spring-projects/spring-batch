@@ -25,6 +25,7 @@ import org.springframework.util.Assert;
  *
  * @author Michael Minella
  * @author Mahmoud Ben Hassine
+ * @author Taeik Lim
  * @since 3.0
  */
 public abstract class BatchScopeSupport implements Scope, BeanFactoryPostProcessor, Ordered {
@@ -175,9 +176,8 @@ public abstract class BatchScopeSupport implements Scope, BeanFactoryPostProcess
 			this.scoped = scoped;
 		}
 
-		@Nullable
 		@Override
-		protected Object resolveValue(@Nullable Object value) {
+		protected @Nullable Object resolveValue(@Nullable Object value) {
 
 			BeanDefinition definition = null;
 			String beanName = null;

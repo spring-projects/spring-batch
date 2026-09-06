@@ -44,6 +44,7 @@ import org.springframework.util.Assert;
  * @author Robert Kasanicky
  * @author Mahmoud Ben Hassine
  * @author Yanming Zhou
+ * @author Taeik Lim
  */
 public abstract class AbstractJobRepositoryFactoryBean implements FactoryBean<JobRepository>, InitializingBean {
 
@@ -142,7 +143,7 @@ public abstract class AbstractJobRepositoryFactoryBean implements FactoryBean<Jo
 	 * to ensure that they are using the same instance.
 	 * @return the transactionManager
 	 */
-	@Nullable public PlatformTransactionManager getTransactionManager() {
+	public @Nullable PlatformTransactionManager getTransactionManager() {
 		return transactionManager;
 	}
 

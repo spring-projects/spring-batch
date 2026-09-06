@@ -21,6 +21,7 @@ import java.util.Objects;
  * @author Mahmoud Ben Hassine
  * @author JiWon Seo
  * @author Yanming Zhou
+ * @author Taeik Lim
  *
  */
 public class ExitStatus implements Serializable, Comparable<ExitStatus> {
@@ -120,7 +121,7 @@ public class ExitStatus implements Serializable, Comparable<ExitStatus> {
 	 * @return the exception that caused the step to exit
 	 * @since 6.0.3
 	 */
-	@Nullable public Throwable getExitException() {
+	public @Nullable Throwable getExitException() {
 		return this.exitException;
 	}
 

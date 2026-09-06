@@ -23,6 +23,7 @@ import org.springframework.util.Assert;
  *
  * @author Sebastien Gerard
  * @author Stephane Nicoll
+ * @author Taeik Lim
  * @deprecated as of 6.0 with no replacement. Scheduled for removal in 6.2.
  */
 @Deprecated(since = "6.0", forRemoval = true)
@@ -53,7 +54,7 @@ public class MapStepRegistry implements StepRegistry {
 	}
 
 	@Override
-	@Nullable public Step getStep(String jobName, String stepName) {
+	public @Nullable Step getStep(String jobName, String stepName) {
 		Assert.notNull(jobName, "The job name cannot be null.");
 		Assert.notNull(stepName, "The step name cannot be null.");
 		if (!map.containsKey(jobName)) {
