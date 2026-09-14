@@ -4,13 +4,10 @@
  */
 package org.springframework.batch.infrastructure.item.database;
 
-import org.junit.jupiter.api.Disabled;
-
 import org.springframework.batch.infrastructure.item.ItemReader;
 import org.springframework.batch.infrastructure.item.sample.Foo;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
-@Disabled("see FIXME in init-foo-schema.sql")
 @SpringJUnitConfig(locations = "classpath:data-source-context.xml")
 public class StoredProcedureItemReaderIntegrationTests extends AbstractDataSourceItemReaderIntegrationTests {
 
