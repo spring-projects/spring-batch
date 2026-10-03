@@ -6,9 +6,6 @@ package org.springframework.batch.infrastructure.item.file.transform;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.transform.LineAggregator;
-import org.springframework.batch.infrastructure.item.file.transform.PassThroughLineAggregator;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PassThroughLineAggregatorTests {

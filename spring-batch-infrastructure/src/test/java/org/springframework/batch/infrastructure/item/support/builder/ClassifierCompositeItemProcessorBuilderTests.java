@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.batch.infrastructure.item.ItemProcessor;
 import org.springframework.batch.infrastructure.item.support.ClassifierCompositeItemProcessor;
-import org.springframework.batch.infrastructure.item.support.builder.ClassifierCompositeItemProcessorBuilder;
 import org.springframework.classify.PatternMatchingClassifier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

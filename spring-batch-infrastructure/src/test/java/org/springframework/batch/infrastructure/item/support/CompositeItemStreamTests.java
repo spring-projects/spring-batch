@@ -19,7 +19,6 @@ import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemStream;
 import org.springframework.batch.infrastructure.item.ItemStreamException;
 import org.springframework.batch.infrastructure.item.ItemStreamSupport;
-import org.springframework.batch.infrastructure.item.support.CompositeItemStream;
 
 /**
  * @author Dave Syer

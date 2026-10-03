@@ -17,7 +17,6 @@ import org.springframework.batch.infrastructure.item.file.FlatFileFooterCallback
 import org.springframework.batch.infrastructure.item.file.FlatFileHeaderCallback;
 import org.springframework.batch.infrastructure.item.json.JsonFileItemWriter;
 import org.springframework.batch.infrastructure.item.json.JsonObjectMarshaller;
-import org.springframework.batch.infrastructure.item.json.builder.JsonFileItemWriterBuilder;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.WritableResource;
 import org.springframework.test.util.ReflectionTestUtils;

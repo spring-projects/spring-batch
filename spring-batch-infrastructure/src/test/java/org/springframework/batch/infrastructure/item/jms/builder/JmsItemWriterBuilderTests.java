@@ -10,7 +10,6 @@ import org.mockito.ArgumentCaptor;
 
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.jms.JmsItemWriter;
-import org.springframework.batch.infrastructure.item.jms.builder.JmsItemWriterBuilder;
 import org.springframework.jms.core.JmsOperations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

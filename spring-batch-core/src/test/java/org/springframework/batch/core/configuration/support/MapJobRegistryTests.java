@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.configuration.DuplicateJobException;
 import org.springframework.batch.core.job.JobSupport;
-import org.springframework.batch.core.launch.NoSuchJobException;
 
 import java.util.Collection;
 

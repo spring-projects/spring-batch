@@ -6,7 +6,6 @@
 package org.springframework.batch.core.partition.support;
 
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.Map;
 
 import org.springframework.batch.core.partition.Partitioner;

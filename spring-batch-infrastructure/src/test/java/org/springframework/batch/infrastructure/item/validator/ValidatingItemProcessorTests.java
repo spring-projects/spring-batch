@@ -12,10 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.validator.ValidatingItemProcessor;
-import org.springframework.batch.infrastructure.item.validator.ValidationException;
-import org.springframework.batch.infrastructure.item.validator.Validator;
-
 /**
  * Tests for {@link ValidatingItemProcessor}.
  */

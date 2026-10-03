@@ -12,7 +12,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.batch.infrastructure.item.ItemReader;
 import org.springframework.batch.infrastructure.item.support.SynchronizedItemReader;
-import org.springframework.batch.infrastructure.item.support.builder.SynchronizedItemReaderBuilder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**

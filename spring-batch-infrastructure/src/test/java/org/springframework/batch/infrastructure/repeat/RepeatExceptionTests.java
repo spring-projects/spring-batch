@@ -6,7 +6,6 @@
 package org.springframework.batch.infrastructure.repeat;
 
 import org.springframework.batch.infrastructure.common.AbstractExceptionTests;
-import org.springframework.batch.infrastructure.repeat.RepeatException;
 
 class RepeatExceptionTests extends AbstractExceptionTests {
 

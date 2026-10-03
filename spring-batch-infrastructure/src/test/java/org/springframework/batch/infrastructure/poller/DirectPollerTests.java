@@ -16,9 +16,6 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.poller.DirectPoller;
-import org.springframework.batch.infrastructure.poller.Poller;
-
 /**
  * @author Dave Syer
  * @author Mahmoud Ben Hassine

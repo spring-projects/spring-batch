@@ -14,8 +14,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.support.PatternMatcher;
-
 /**
  * @author Dan Garrette
  * @since 2.0

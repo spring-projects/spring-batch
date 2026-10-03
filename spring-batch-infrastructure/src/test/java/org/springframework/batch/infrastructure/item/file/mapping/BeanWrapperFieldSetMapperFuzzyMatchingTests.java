@@ -7,7 +7,6 @@ package org.springframework.batch.infrastructure.item.file.mapping;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.mapping.BeanWrapperFieldSetMapper;
 import org.springframework.batch.infrastructure.item.file.transform.DelimitedLineTokenizer;
 import org.springframework.beans.NotWritablePropertyException;
 import org.springframework.validation.BindException;

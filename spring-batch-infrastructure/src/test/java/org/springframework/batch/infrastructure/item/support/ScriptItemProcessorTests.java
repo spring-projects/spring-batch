@@ -7,7 +7,6 @@ package org.springframework.batch.infrastructure.item.support;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.support.ScriptItemProcessor;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.scripting.bsh.BshScriptEvaluator;

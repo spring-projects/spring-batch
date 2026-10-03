@@ -12,9 +12,6 @@ import java.util.TreeSet;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.adapter.AbstractMethodInvokingDelegator;
-import org.springframework.batch.infrastructure.item.adapter.HippyMethodInvoker;
-
 class HippyMethodInvokerTests {
 
 	@Test

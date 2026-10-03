@@ -10,8 +10,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.function.SupplierItemReader;
-
 /**
  * Test class for {@link SupplierItemReader}.
  *

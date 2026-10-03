@@ -9,8 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.transform.DelimitedLineAggregator;
-
 /**
  * @author Dave Syer
  * @author Glenn Renfro

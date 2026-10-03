@@ -12,9 +12,6 @@ import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.transform.DefaultFieldSetFactory;
-import org.springframework.batch.infrastructure.item.file.transform.FieldSet;
-
 /**
  * @author Dave Syer
  *

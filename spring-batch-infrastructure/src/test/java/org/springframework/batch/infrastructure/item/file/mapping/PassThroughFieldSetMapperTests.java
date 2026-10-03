@@ -6,7 +6,6 @@ package org.springframework.batch.infrastructure.item.file.mapping;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.mapping.PassThroughFieldSetMapper;
 import org.springframework.batch.infrastructure.item.file.transform.DefaultFieldSet;
 import org.springframework.batch.infrastructure.item.file.transform.FieldSet;
 

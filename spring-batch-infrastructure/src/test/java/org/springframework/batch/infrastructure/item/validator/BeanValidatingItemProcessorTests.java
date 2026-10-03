@@ -9,9 +9,6 @@ import jakarta.validation.constraints.NotEmpty;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.validator.BeanValidatingItemProcessor;
-import org.springframework.batch.infrastructure.item.validator.ValidationException;
-
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 

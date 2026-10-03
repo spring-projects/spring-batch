@@ -12,8 +12,6 @@ import jakarta.jms.Message;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.jms.JmsNewMethodArgumentsIdentifier;
-
 /**
  * @author Dave Syer
  * @author Will Schipp

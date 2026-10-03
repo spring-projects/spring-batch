@@ -15,7 +15,6 @@ import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemStreamWriter;
 import org.springframework.batch.infrastructure.item.ItemWriter;
 import org.springframework.batch.infrastructure.item.support.CompositeItemWriter;
-import org.springframework.batch.infrastructure.item.support.builder.CompositeItemWriterBuilder;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;

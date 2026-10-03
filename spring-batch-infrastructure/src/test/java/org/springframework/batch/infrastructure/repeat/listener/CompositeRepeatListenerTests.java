@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.repeat.RepeatContext;
 import org.springframework.batch.infrastructure.repeat.RepeatListener;
 import org.springframework.batch.infrastructure.repeat.context.RepeatContextSupport;
-import org.springframework.batch.infrastructure.repeat.listener.CompositeRepeatListener;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

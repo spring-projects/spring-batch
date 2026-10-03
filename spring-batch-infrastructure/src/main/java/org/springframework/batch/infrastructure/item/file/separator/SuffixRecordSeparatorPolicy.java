@@ -5,8 +5,6 @@
 
 package org.springframework.batch.infrastructure.item.file.separator;
 
-import org.jspecify.annotations.Nullable;
-
 /**
  * A {@link RecordSeparatorPolicy} that looks for an exact match for a String at the end
  * of a line (e.g. a semicolon).

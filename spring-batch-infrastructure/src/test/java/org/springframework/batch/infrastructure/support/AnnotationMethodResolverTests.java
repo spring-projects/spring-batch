@@ -17,8 +17,6 @@ import java.lang.reflect.Method;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.support.AnnotationMethodResolver;
-
 /**
  * @author Mark Fisher
  * @author Mahmoud Ben Hassine

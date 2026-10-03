@@ -12,7 +12,6 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.util.SerializationUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

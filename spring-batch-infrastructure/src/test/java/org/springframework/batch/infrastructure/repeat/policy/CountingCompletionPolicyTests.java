@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
 import org.springframework.batch.infrastructure.repeat.RepeatContext;
 import org.springframework.batch.infrastructure.repeat.context.RepeatContextSupport;
-import org.springframework.batch.infrastructure.repeat.policy.CountingCompletionPolicy;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;

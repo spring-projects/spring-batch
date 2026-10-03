@@ -6,7 +6,6 @@
 package org.springframework.batch.infrastructure.repeat.policy;
 
 import org.springframework.batch.infrastructure.repeat.RepeatContext;
-import org.springframework.batch.infrastructure.repeat.policy.CompletionPolicySupport;
 
 public class MockCompletionPolicySupport extends CompletionPolicySupport {
 

@@ -13,10 +13,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.transform.DefaultFieldSet;
-import org.springframework.batch.infrastructure.item.file.transform.FieldSet;
-import org.springframework.batch.infrastructure.item.file.transform.PassThroughFieldExtractor;
-
 /**
  * @author Dan Garrette
  * @since 2.0

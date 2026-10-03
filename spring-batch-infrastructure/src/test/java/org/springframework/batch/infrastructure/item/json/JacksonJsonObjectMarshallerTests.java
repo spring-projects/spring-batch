@@ -7,8 +7,6 @@ package org.springframework.batch.infrastructure.item.json;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.json.JacksonJsonObjectMarshaller;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**

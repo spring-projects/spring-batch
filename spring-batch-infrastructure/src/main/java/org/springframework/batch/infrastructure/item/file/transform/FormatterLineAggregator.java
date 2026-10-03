@@ -8,7 +8,6 @@ package org.springframework.batch.infrastructure.item.file.transform;
 import java.util.Formatter;
 import java.util.Locale;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.util.Assert;
 
 /**

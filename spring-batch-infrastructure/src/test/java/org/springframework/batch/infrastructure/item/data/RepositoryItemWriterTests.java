@@ -13,7 +13,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.batch.infrastructure.item.Chunk;
-import org.springframework.batch.infrastructure.item.data.RepositoryItemWriter;
 import org.springframework.data.repository.CrudRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

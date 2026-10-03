@@ -6,8 +6,6 @@ package org.springframework.batch.samples.common;
 
 import javax.sql.DataSource;
 
-import org.springframework.batch.core.ExitStatus;
-
 import org.jspecify.annotations.Nullable;
 import org.springframework.batch.core.step.StepContribution;
 import org.springframework.batch.core.step.StepExecution;

@@ -13,8 +13,6 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.item.database.Order;
-import org.springframework.batch.infrastructure.item.database.support.AbstractSqlPagingQueryProvider;
-import org.springframework.batch.infrastructure.item.database.support.SqlPagingQueryUtils;
 
 /**
  * @author Thomas Risberg

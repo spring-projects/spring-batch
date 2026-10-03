@@ -6,7 +6,6 @@
 package org.springframework.batch.infrastructure.item.validator;
 
 import org.springframework.batch.infrastructure.common.AbstractExceptionTests;
-import org.springframework.batch.infrastructure.item.validator.ValidationException;
 
 class ValidationExceptionTests extends AbstractExceptionTests {
 

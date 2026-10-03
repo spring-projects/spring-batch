@@ -20,7 +20,6 @@ import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
 import org.springframework.batch.infrastructure.repeat.RepeatException;
 import org.springframework.batch.infrastructure.repeat.RepeatOperations;
-import org.springframework.batch.infrastructure.repeat.interceptor.RepeatOperationsInterceptor;
 import org.springframework.batch.infrastructure.repeat.policy.SimpleCompletionPolicy;
 import org.springframework.batch.infrastructure.repeat.support.RepeatTemplate;
 

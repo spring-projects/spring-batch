@@ -19,7 +19,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.repeat.context.RepeatContextSupport;
-import org.springframework.batch.infrastructure.repeat.exception.SimpleLimitExceptionHandler;
 
 /**
  * Unit tests for {@link SimpleLimitExceptionHandler}

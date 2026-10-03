@@ -15,8 +15,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.transform.*;
-
 /**
  * @author Ben Hale
  * @author Dan Garrette

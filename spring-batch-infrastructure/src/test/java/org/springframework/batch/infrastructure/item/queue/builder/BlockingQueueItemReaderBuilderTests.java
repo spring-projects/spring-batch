@@ -10,7 +10,6 @@ import java.util.concurrent.BlockingQueue;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.batch.infrastructure.item.queue.BlockingQueueItemReader;
-import org.springframework.batch.infrastructure.item.queue.builder.BlockingQueueItemReaderBuilder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

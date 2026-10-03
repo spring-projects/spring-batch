@@ -26,8 +26,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import org.springframework.batch.infrastructure.item.xml.stax.UnopenedElementClosingEventWriter;
-
 /**
  * Tests for {@link UnopenedElementClosingEventWriter}
  *

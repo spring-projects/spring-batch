@@ -15,8 +15,6 @@ import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemStreamException;
 import org.springframework.batch.infrastructure.item.ItemStreamWriter;
 import org.springframework.batch.infrastructure.item.ItemWriter;
-import org.springframework.batch.infrastructure.item.support.AbstractFileItemWriter;
-import org.springframework.batch.infrastructure.item.support.CompositeItemWriter;
 
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;

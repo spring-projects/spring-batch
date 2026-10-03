@@ -7,8 +7,6 @@ package org.springframework.batch.infrastructure.item.function;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.function.PredicateFilteringItemProcessor;
-
 /**
  * Test class for {@link PredicateFilteringItemProcessor}.
  *

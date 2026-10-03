@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
 import org.springframework.batch.infrastructure.repeat.RepeatContext;
-import org.springframework.batch.infrastructure.repeat.policy.TimeoutTerminationPolicy;
 
 class TimeoutCompletionPolicyTests {
 

@@ -11,8 +11,6 @@ import java.util.Properties;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.kafka.KafkaItemReader;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 

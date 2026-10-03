@@ -10,7 +10,6 @@ import jakarta.mail.MessagingException;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.mail.DefaultMailErrorHandler;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailMessage;
 import org.springframework.mail.MailSendException;

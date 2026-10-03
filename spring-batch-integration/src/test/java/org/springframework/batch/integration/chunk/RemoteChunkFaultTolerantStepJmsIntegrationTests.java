@@ -7,7 +7,6 @@ package org.springframework.batch.integration.chunk;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.File;
-import java.util.Collections;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeAll;

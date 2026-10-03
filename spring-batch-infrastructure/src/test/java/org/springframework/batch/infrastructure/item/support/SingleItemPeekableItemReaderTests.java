@@ -13,8 +13,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.support.AbstractItemCountingItemStreamItemReader;
-import org.springframework.batch.infrastructure.item.support.SingleItemPeekableItemReader;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 
 /**

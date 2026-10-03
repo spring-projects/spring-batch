@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.separator.JsonRecordSeparatorPolicy;
-
 class JsonRecordSeparatorPolicyTests {
 
 	private final JsonRecordSeparatorPolicy policy = new JsonRecordSeparatorPolicy();

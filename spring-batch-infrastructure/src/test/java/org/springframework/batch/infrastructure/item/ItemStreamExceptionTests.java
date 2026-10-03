@@ -6,7 +6,6 @@
 package org.springframework.batch.infrastructure.item;
 
 import org.springframework.batch.infrastructure.common.AbstractExceptionTests;
-import org.springframework.batch.infrastructure.item.ItemStreamException;
 
 class ItemStreamExceptionTests extends AbstractExceptionTests {
 

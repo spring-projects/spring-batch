@@ -13,7 +13,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.batch.infrastructure.item.jms.JmsItemReader;
-import org.springframework.batch.infrastructure.item.jms.builder.JmsItemReaderBuilder;
 import org.springframework.jms.core.JmsOperations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

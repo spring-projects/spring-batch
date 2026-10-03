@@ -7,7 +7,6 @@ package org.springframework.batch.infrastructure.repeat.exception;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.repeat.RepeatContext;
-import org.springframework.batch.infrastructure.repeat.exception.DefaultExceptionHandler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

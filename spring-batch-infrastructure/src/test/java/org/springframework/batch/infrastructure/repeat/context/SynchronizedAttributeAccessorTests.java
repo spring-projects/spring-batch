@@ -12,7 +12,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.repeat.context.SynchronizedAttributeAccessor;
 import org.springframework.core.AttributeAccessorSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

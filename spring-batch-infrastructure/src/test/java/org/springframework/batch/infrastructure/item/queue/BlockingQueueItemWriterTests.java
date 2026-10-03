@@ -11,7 +11,6 @@ import java.util.concurrent.BlockingQueue;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.batch.infrastructure.item.Chunk;
-import org.springframework.batch.infrastructure.item.queue.BlockingQueueItemWriter;
 import org.springframework.batch.infrastructure.item.queue.builder.BlockingQueueItemWriterBuilder;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;

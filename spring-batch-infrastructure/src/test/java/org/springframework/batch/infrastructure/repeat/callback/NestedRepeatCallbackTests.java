@@ -7,7 +7,6 @@ package org.springframework.batch.infrastructure.repeat.callback;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
-import org.springframework.batch.infrastructure.repeat.callback.NestedRepeatCallback;
 import org.springframework.batch.infrastructure.repeat.support.RepeatTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

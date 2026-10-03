@@ -8,8 +8,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.transform.RegexLineTokenizer;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 class RegexLineTokenizerTests {

@@ -7,7 +7,6 @@ package org.springframework.batch.infrastructure.item.file;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.common.AbstractExceptionTests;
-import org.springframework.batch.infrastructure.item.file.FlatFileParseException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

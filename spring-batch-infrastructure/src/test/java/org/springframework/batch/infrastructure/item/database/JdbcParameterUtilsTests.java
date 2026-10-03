@@ -11,8 +11,6 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.ArrayList;
 
-import org.springframework.batch.infrastructure.item.database.JdbcParameterUtils;
-
 /**
  * @author Thomas Risberg
  */

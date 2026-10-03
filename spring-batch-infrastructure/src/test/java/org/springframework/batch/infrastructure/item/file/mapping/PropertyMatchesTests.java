@@ -7,8 +7,6 @@ package org.springframework.batch.infrastructure.item.file.mapping;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.mapping.PropertyMatches;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

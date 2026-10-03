@@ -10,7 +10,6 @@ import java.io.BufferedReader;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.DefaultBufferedReaderFactory;
 import org.springframework.core.io.ByteArrayResource;
 
 /**

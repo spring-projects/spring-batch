@@ -14,8 +14,6 @@ import java.util.Optional;
 
 import org.springframework.util.Assert;
 
-import org.jspecify.annotations.Nullable;
-
 /**
  * This is a field extractor for a Java record. By default, it will extract all record
  * components, unless a subset is selected using {@link #setNames(String...)}.

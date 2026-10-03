@@ -14,8 +14,6 @@ import java.util.Properties;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.support.DefaultPropertyEditorRegistrar;
-import org.springframework.batch.infrastructure.support.IntArrayPropertyEditor;
 import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.MutablePropertyValues;
 import org.springframework.beans.propertyeditors.CustomNumberEditor;

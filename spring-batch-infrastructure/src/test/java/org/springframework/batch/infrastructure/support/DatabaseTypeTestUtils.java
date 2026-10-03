@@ -10,8 +10,6 @@ import javax.sql.DataSource;
 
 import org.apache.commons.dbcp2.BasicDataSource;
 
-import org.springframework.batch.infrastructure.support.DatabaseType;
-
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 

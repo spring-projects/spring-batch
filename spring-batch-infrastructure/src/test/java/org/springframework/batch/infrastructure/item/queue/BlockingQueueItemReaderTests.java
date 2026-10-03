@@ -11,7 +11,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.queue.BlockingQueueItemReader;
 import org.springframework.batch.infrastructure.item.queue.builder.BlockingQueueItemReaderBuilder;
 
 /**

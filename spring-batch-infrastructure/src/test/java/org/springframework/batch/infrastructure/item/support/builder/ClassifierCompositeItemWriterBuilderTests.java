@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.ItemWriter;
 import org.springframework.batch.infrastructure.item.support.ClassifierCompositeItemWriter;
-import org.springframework.batch.infrastructure.item.support.builder.ClassifierCompositeItemWriterBuilder;
 import org.springframework.classify.PatternMatchingClassifier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

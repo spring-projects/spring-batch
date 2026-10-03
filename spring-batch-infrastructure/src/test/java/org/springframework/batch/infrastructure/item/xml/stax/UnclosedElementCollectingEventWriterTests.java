@@ -16,8 +16,6 @@ import javax.xml.stream.events.XMLEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import org.springframework.batch.infrastructure.item.xml.stax.UnclosedElementCollectingEventWriter;
-
 /**
  * Tests for {@link UnclosedElementCollectingEventWriter}
  *

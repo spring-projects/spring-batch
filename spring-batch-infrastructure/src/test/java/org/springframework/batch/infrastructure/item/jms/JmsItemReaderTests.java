@@ -18,7 +18,6 @@ import jakarta.jms.Message;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.jms.JmsItemReader;
 import org.springframework.jms.core.JmsOperations;
 import org.springframework.jms.core.JmsTemplate;
 

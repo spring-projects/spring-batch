@@ -8,11 +8,7 @@ package org.springframework.batch.infrastructure.item.file.transform;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import org.springframework.batch.infrastructure.item.file.transform.FieldExtractor;
-import org.springframework.batch.infrastructure.item.file.transform.FormatterLineAggregator;
 
 /**
  * Unit tests for {@link FormatterLineAggregator}

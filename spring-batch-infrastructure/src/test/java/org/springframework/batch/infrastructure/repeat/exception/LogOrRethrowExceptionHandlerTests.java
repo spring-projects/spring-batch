@@ -10,7 +10,6 @@ import java.io.StringWriter;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.batch.infrastructure.repeat.RepeatContext;
-import org.springframework.batch.infrastructure.repeat.exception.LogOrRethrowExceptionHandler;
 import org.springframework.batch.infrastructure.repeat.exception.LogOrRethrowExceptionHandler.Level;
 import org.springframework.classify.ClassifierSupport;
 

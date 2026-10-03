@@ -22,9 +22,6 @@ import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.file.transform.DefaultFieldSet;
-import org.springframework.batch.infrastructure.item.file.transform.FieldSet;
-
 class DefaultFieldSetTests {
 
 	DefaultFieldSet fieldSet;

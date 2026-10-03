@@ -13,8 +13,6 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.database.support.ColumnMapItemPreparedStatementSetter;
-
 /**
  * @author Lucas Ward
  * @author Will Schipp

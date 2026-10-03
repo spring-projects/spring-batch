@@ -14,7 +14,6 @@ import org.mockito.quality.Strictness;
 
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.data.MongoItemWriter;
-import org.springframework.batch.infrastructure.item.data.builder.MongoItemWriterBuilder;
 import org.springframework.data.mapping.context.MappingContext;
 import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.MongoOperations;

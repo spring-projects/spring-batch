@@ -12,7 +12,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.batch.infrastructure.item.ItemWriter;
 import org.springframework.batch.infrastructure.item.support.SynchronizedItemWriter;
-import org.springframework.batch.infrastructure.item.support.builder.SynchronizedItemWriterBuilder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**

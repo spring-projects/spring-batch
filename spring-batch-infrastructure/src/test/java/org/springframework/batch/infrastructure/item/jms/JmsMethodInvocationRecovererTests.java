@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.jms.JmsMethodInvocationRecoverer;
 import org.springframework.jms.core.JmsOperations;
 
 /**

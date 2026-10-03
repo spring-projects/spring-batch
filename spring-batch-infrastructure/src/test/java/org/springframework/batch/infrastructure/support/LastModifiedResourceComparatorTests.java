@@ -6,7 +6,6 @@ package org.springframework.batch.infrastructure.support;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.support.LastModifiedResourceComparator;
 import org.springframework.core.io.FileSystemResource;
 
 import java.io.File;

@@ -16,7 +16,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.repeat.RepeatContext;
 import org.springframework.batch.infrastructure.repeat.context.RepeatContextSupport;
-import org.springframework.batch.infrastructure.repeat.exception.RethrowOnThresholdExceptionHandler;
 
 class RethrowOnThresholdExceptionHandlerTests {
 

@@ -10,8 +10,6 @@ import javax.xml.stream.events.XMLEvent;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.xml.stax.NoStartEndDocumentStreamWriter;
-
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;

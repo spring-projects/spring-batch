@@ -15,8 +15,6 @@ import javax.xml.stream.events.XMLEvent;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.xml.stax.AbstractEventWriterWrapper;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**

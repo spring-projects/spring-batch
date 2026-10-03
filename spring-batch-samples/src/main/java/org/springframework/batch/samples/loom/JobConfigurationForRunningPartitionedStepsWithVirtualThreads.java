@@ -4,7 +4,6 @@
  */
 package org.springframework.batch.samples.loom;
 
-import java.util.HashMap;
 import java.util.Map;
 
 import org.springframework.batch.core.configuration.annotation.EnableJdbcJobRepository;

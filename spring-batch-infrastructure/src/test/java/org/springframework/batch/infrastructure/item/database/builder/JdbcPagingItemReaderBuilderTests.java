@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.database.JdbcPagingItemReader;
 import org.springframework.batch.infrastructure.item.database.Order;
-import org.springframework.batch.infrastructure.item.database.builder.JdbcPagingItemReaderBuilder;
 import org.springframework.batch.infrastructure.item.database.support.AbstractSqlPagingQueryProvider;
 import org.springframework.batch.infrastructure.item.database.support.HsqlPagingQueryProvider;
 import org.springframework.context.ConfigurableApplicationContext;
