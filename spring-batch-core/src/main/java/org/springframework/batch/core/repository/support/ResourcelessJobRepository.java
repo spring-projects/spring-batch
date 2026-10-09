@@ -89,7 +89,7 @@ public class ResourcelessJobRepository implements JobRepository {
 		if (this.jobInstance == null) {
 			return Collections.emptyList();
 		}
-		return Collections.singletonList(this.jobInstance.getJobName());
+		return List.of(this.jobInstance.getJobName());
 	}
 
 	/*
@@ -103,7 +103,7 @@ public class ResourcelessJobRepository implements JobRepository {
 		if (this.jobInstance == null || !this.jobInstance.getJobName().equals(jobName)) {
 			return Collections.emptyList();
 		}
-		return Collections.singletonList(this.jobInstance);
+		return List.of(this.jobInstance);
 	}
 
 	/**
@@ -118,7 +118,7 @@ public class ResourcelessJobRepository implements JobRepository {
 		if (this.jobInstance == null || !this.jobInstance.getJobName().equals(jobName)) {
 			return Collections.emptyList();
 		}
-		return Collections.singletonList(this.jobInstance);
+		return List.of(this.jobInstance);
 	}
 
 	@Override
@@ -211,7 +211,7 @@ public class ResourcelessJobRepository implements JobRepository {
 
 	@Override
 	@Nullable public JobExecution getLastJobExecution(JobInstance jobInstance) {
-		if (this.jobInstance == null || !(this.jobInstance.getId() == jobInstance.getId())) {
+		if (this.jobInstance == null || this.jobInstance.getId() != jobInstance.getId()) {
 			return null;
 		}
 		return this.jobExecution;
@@ -219,19 +219,19 @@ public class ResourcelessJobRepository implements JobRepository {
 
 	@Override
 	public List<JobExecution> getJobExecutions(JobInstance jobInstance) {
-		if (this.jobInstance == null || !(this.jobInstance.getId() == jobInstance.getId())) {
+		if (this.jobInstance == null || this.jobInstance.getId() != jobInstance.getId()) {
 			return Collections.emptyList();
 		}
 		if (this.jobExecution == null) {
 			return Collections.emptyList();
 		}
-		return Collections.singletonList(this.jobExecution);
+		return List.of(this.jobExecution);
 	}
 
 	@Override
 	public JobExecution createJobExecution(JobInstance jobInstance, JobParameters jobParameters,
 			ExecutionContext executionContext) {
-		if (this.jobInstance == null || !(this.jobInstance.getId() == jobInstance.getId())) {
+		if (this.jobInstance == null || this.jobInstance.getId() != jobInstance.getId()) {
 			throw new IllegalStateException(
 					"The job instance passed as a parameter is not recognized by this job repository");
 		}
