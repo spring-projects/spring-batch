@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import tools.jackson.databind.jsontype.PolymorphicTypeValidator;
@@ -54,7 +55,11 @@ public class JacksonExecutionContextStringSerializer implements ExecutionContext
 	 */
 	public JacksonExecutionContextStringSerializer() {
 		PolymorphicTypeValidator polymorphicTypeValidator = createPolymorphicTypeValidator();
-		this.jsonMapper = JsonMapper.builder().activateDefaultTyping(polymorphicTypeValidator).build();
+		this.jsonMapper = JsonMapper.builder()
+			.activateDefaultTyping(polymorphicTypeValidator)
+			.enable(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)
+			.disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
+			.build();
 	}
 
 	/**
