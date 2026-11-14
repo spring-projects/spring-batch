@@ -23,6 +23,7 @@ import org.springframework.batch.core.configuration.JobRegistry;
 import org.springframework.batch.core.converter.DefaultJobParametersConverter;
 import org.springframework.batch.core.converter.JobParametersConverter;
 import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParameters;
@@ -36,7 +37,6 @@ import org.springframework.core.log.LogAccessor;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
-import static org.springframework.batch.core.launch.support.ExitCodeMapper.JVM_EXITCODE_COMPLETED;
 import static org.springframework.batch.core.launch.support.ExitCodeMapper.JVM_EXITCODE_GENERIC_ERROR;
 
 /**
@@ -107,8 +107,8 @@ public class CommandLineJobOperator {
 	 * Start a job with the given name and parameters.
 	 * @param jobName the name of the job to start
 	 * @param parameters the parameters for the job
-	 * @return the exit code of the job execution, or JVM_EXITCODE_GENERIC_ERROR if an
-	 * error occurs
+	 * @return the exit code of the job execution, or the exit code mapped from
+	 * {@link ExitStatus#FAILED} if an error occurs
 	 */
 	public int start(String jobName, Properties parameters) {
 		logger.info(() -> "Starting job with name '" + jobName + "' and parameters: " + parameters);
@@ -116,7 +116,7 @@ public class CommandLineJobOperator {
 			Job job = this.jobRegistry.getJob(jobName);
 			if (job == null) {
 				logger.error(() -> "Unable to find job " + jobName + " in the job registry");
-				return JVM_EXITCODE_GENERIC_ERROR;
+				return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 			}
 			JobParameters jobParameters = this.jobParametersConverter.getJobParameters(parameters);
 			JobExecution jobExecution = this.jobOperator.start(job, jobParameters);
@@ -125,15 +125,15 @@ public class CommandLineJobOperator {
 		catch (Exception e) {
 			String message = "Job terminated in error: " + e.getMessage();
 			logger.error(e, () -> message);
-			return JVM_EXITCODE_GENERIC_ERROR;
+			return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 		}
 	}
 
 	/**
 	 * Start the next instance of the job with the given name.
 	 * @param jobName the name of the job to start
-	 * @return the exit code of the job execution, or JVM_EXITCODE_GENERIC_ERROR if an
-	 * error occurs
+	 * @return the exit code of the job execution, or the exit code mapped from
+	 * {@link ExitStatus#FAILED} if an error occurs
 	 */
 	public int startNextInstance(String jobName) {
 		logger.info(() -> "Starting next instance of job '" + jobName + "'");
@@ -141,7 +141,7 @@ public class CommandLineJobOperator {
 			Job job = this.jobRegistry.getJob(jobName);
 			if (job == null) {
 				logger.error(() -> "Unable to find job " + jobName + " in the job registry");
-				return JVM_EXITCODE_GENERIC_ERROR;
+				return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 			}
 			JobExecution jobExecution = this.jobOperator.startNextInstance(job);
 			return this.exitCodeMapper.intValue(jobExecution.getExitStatus().getExitCode());
@@ -149,18 +149,19 @@ public class CommandLineJobOperator {
 		catch (Exception e) {
 			String message = "Job terminated in error: " + e.getMessage();
 			logger.error(e, () -> message);
-			return JVM_EXITCODE_GENERIC_ERROR;
+			return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 		}
 	}
 
 	/**
 	 * Send a stop signal to the job execution with given ID. The signal is successfully
-	 * sent if this method returns JVM_EXITCODE_COMPLETED, but that doesn't mean that the
-	 * job has stopped. The only way to be sure of that is to poll the job execution
-	 * status.
+	 * sent if this method returns the exit code mapped from {@link ExitStatus#COMPLETED},
+	 * but that doesn't mean that the job has stopped. The only way to be sure of that is
+	 * to poll the job execution status.
 	 * @param jobExecutionId the ID of the job execution to stop
-	 * @return JVM_EXITCODE_COMPLETED if the stop signal was successfully sent to the job
-	 * execution, JVM_EXITCODE_GENERIC_ERROR otherwise
+	 * @return the exit code mapped from {@link ExitStatus#COMPLETED} if the stop signal
+	 * was successfully sent to the job execution, or from {@link ExitStatus#FAILED}
+	 * otherwise
 	 * @see JobOperator#stop(JobExecution)
 	 */
 	public int stop(long jobExecutionId) {
@@ -169,23 +170,24 @@ public class CommandLineJobOperator {
 			JobExecution jobExecution = this.jobRepository.getJobExecution(jobExecutionId);
 			if (jobExecution == null) {
 				logger.error(() -> "No job execution found with ID: " + jobExecutionId);
-				return JVM_EXITCODE_GENERIC_ERROR;
+				return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 			}
 			boolean stopSignalSent = this.jobOperator.stop(jobExecution);
-			return stopSignalSent ? JVM_EXITCODE_COMPLETED : JVM_EXITCODE_GENERIC_ERROR;
+			return stopSignalSent ? this.exitCodeMapper.intValue(ExitStatus.COMPLETED.getExitCode())
+					: this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 		}
 		catch (Exception e) {
 			String message = "Job stopped in error: " + e.getMessage();
 			logger.error(e, () -> message);
-			return JVM_EXITCODE_GENERIC_ERROR;
+			return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 		}
 	}
 
 	/**
 	 * Restart the job execution with the given ID.
 	 * @param jobExecutionId the ID of the job execution to restart
-	 * @return the exit code of the restarted job execution, or JVM_EXITCODE_GENERIC_ERROR
-	 * if an error occurs
+	 * @return the exit code of the restarted job execution, or the exit code mapped from
+	 * {@link ExitStatus#FAILED} if an error occurs
 	 */
 	public int restart(long jobExecutionId) {
 		logger.info(() -> "Restarting job execution with ID: " + jobExecutionId);
@@ -193,13 +195,13 @@ public class CommandLineJobOperator {
 			JobExecution jobExecution = this.jobRepository.getJobExecution(jobExecutionId);
 			if (jobExecution == null) {
 				logger.error(() -> "No job execution found with ID: " + jobExecutionId);
-				return JVM_EXITCODE_GENERIC_ERROR;
+				return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 			}
 			BatchStatus status = jobExecution.getStatus();
 			if (status != BatchStatus.FAILED && status != BatchStatus.STOPPED) {
 				logger.error(() -> "Cannot restart job execution " + jobExecutionId + ": current status is " + status
 						+ " (must be FAILED or STOPPED).");
-				return JVM_EXITCODE_GENERIC_ERROR;
+				return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 			}
 			JobExecution restartedExecution = this.jobOperator.restart(jobExecution);
 			return this.exitCodeMapper.intValue(restartedExecution.getExitStatus().getExitCode());
@@ -207,15 +209,15 @@ public class CommandLineJobOperator {
 		catch (Exception e) {
 			String message = "Job terminated in error: " + e.getMessage();
 			logger.error(e, () -> message);
-			return JVM_EXITCODE_GENERIC_ERROR;
+			return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 		}
 	}
 
 	/**
 	 * Abandon the job execution with the given ID.
 	 * @param jobExecutionId the ID of the job execution to abandon
-	 * @return the exit code of the abandoned job execution, or JVM_EXITCODE_GENERIC_ERROR
-	 * if an error occurs
+	 * @return the exit code of the abandoned job execution, or the exit code mapped from
+	 * {@link ExitStatus#FAILED} if an error occurs
 	 */
 	public int abandon(long jobExecutionId) {
 		logger.info(() -> "Abandoning job execution with ID: " + jobExecutionId);
@@ -223,13 +225,13 @@ public class CommandLineJobOperator {
 			JobExecution jobExecution = this.jobRepository.getJobExecution(jobExecutionId);
 			if (jobExecution == null) {
 				logger.error(() -> "No job execution found with ID: " + jobExecutionId);
-				return JVM_EXITCODE_GENERIC_ERROR;
+				return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 			}
 			BatchStatus status = jobExecution.getStatus();
 			if (status != BatchStatus.STOPPED) {
 				logger.error(() -> "Cannot abandon job execution " + jobExecutionId + ": current status is " + status
 						+ " (must be STOPPED).");
-				return JVM_EXITCODE_GENERIC_ERROR;
+				return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 			}
 			JobExecution abandonedExecution = this.jobOperator.abandon(jobExecution);
 			return this.exitCodeMapper.intValue(abandonedExecution.getExitStatus().getExitCode());
@@ -237,7 +239,7 @@ public class CommandLineJobOperator {
 		catch (Exception e) {
 			String message = "Job abandoned in error: " + e.getMessage();
 			logger.error(e, () -> message);
-			return JVM_EXITCODE_GENERIC_ERROR;
+			return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 		}
 	}
 
@@ -245,8 +247,8 @@ public class CommandLineJobOperator {
 	 * Recover the job execution with the given ID that is stuck in a {@code STARTED}
 	 * state due to an abrupt shutdown or failure, making it eligible for restart.
 	 * @param jobExecutionId the ID of the job execution to recover
-	 * @return the exit code of the recovered job execution, or JVM_EXITCODE_GENERIC_ERROR
-	 * if an error occurs
+	 * @return the exit code of the recovered job execution, or the exit code mapped from
+	 * {@link ExitStatus#FAILED} if an error occurs
 	 */
 	public int recover(long jobExecutionId) {
 		logger.info(() -> "Recovering job execution with ID: " + jobExecutionId);
@@ -254,7 +256,7 @@ public class CommandLineJobOperator {
 			JobExecution jobExecution = this.jobRepository.getJobExecution(jobExecutionId);
 			if (jobExecution == null) {
 				logger.error(() -> "No job execution found with ID: " + jobExecutionId);
-				return JVM_EXITCODE_GENERIC_ERROR;
+				return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 			}
 			JobExecution recoveredExecution = this.jobOperator.recover(jobExecution);
 			return this.exitCodeMapper.intValue(recoveredExecution.getExitStatus().getExitCode());
@@ -262,7 +264,7 @@ public class CommandLineJobOperator {
 		catch (Exception e) {
 			String message = "Job recovered in error: " + e.getMessage();
 			logger.error(e, () -> message);
-			return JVM_EXITCODE_GENERIC_ERROR;
+			return this.exitCodeMapper.intValue(ExitStatus.FAILED.getExitCode());
 		}
 	}
 

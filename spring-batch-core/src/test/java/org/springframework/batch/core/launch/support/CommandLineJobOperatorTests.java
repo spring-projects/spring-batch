@@ -34,6 +34,8 @@ import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.repository.JobRepository;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.springframework.batch.core.launch.support.ExitCodeMapper.JVM_EXITCODE_COMPLETED;
 import static org.springframework.batch.core.launch.support.ExitCodeMapper.JVM_EXITCODE_GENERIC_ERROR;
 
 /**
@@ -53,7 +55,7 @@ class CommandLineJobOperatorTests {
 
 	private final JobParametersConverter jobParametersConverter = mock();
 
-	private final ExitCodeMapper exitCodeMapper = mock();
+	private final ExitCodeMapper exitCodeMapper = spy(new SimpleJvmExitCodeMapper());
 
 	private CommandLineJobOperator commandLineJobOperator;
 
@@ -71,19 +73,21 @@ class CommandLineJobOperatorTests {
 		Properties parameters = new Properties();
 		Job job = mock();
 		JobParameters jobParameters = mock();
-
-		// when
+		JobExecution jobExecution = mock();
 		Mockito.when(jobRegistry.getJob(jobName)).thenReturn(job);
 		Mockito.when(jobParametersConverter.getJobParameters(parameters)).thenReturn(jobParameters);
-		JobExecution jobExecution = mock();
-		Mockito.when(jobExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
 		Mockito.when(jobOperator.start(job, jobParameters)).thenReturn(jobExecution);
-		this.commandLineJobOperator.start(jobName, parameters);
+		Mockito.when(jobExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
+
+		// when
+		int exitCode = this.commandLineJobOperator.start(jobName, parameters);
 
 		// then
+		Assertions.assertEquals(JVM_EXITCODE_COMPLETED, exitCode);
 		Mockito.verify(jobRegistry).getJob(jobName);
 		Mockito.verify(jobParametersConverter).getJobParameters(parameters);
 		Mockito.verify(jobOperator).start(job, jobParameters);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.COMPLETED.getExitCode());
 	}
 
 	@Test
@@ -91,17 +95,19 @@ class CommandLineJobOperatorTests {
 		// given
 		String jobName = "job";
 		Job job = mock();
+		JobExecution jobExecution = mock();
+		Mockito.when(jobRegistry.getJob(jobName)).thenReturn(job);
+		Mockito.when(jobOperator.startNextInstance(job)).thenReturn(jobExecution);
+		Mockito.when(jobExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
 
 		// when
-		Mockito.when(jobRegistry.getJob(jobName)).thenReturn(job);
-		JobExecution jobExecution = mock();
-		Mockito.when(jobExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
-		Mockito.when(jobOperator.startNextInstance(job)).thenReturn(jobExecution);
-		this.commandLineJobOperator.startNextInstance(jobName);
+		int exitCode = this.commandLineJobOperator.startNextInstance(jobName);
 
 		// then
+		Assertions.assertEquals(JVM_EXITCODE_COMPLETED, exitCode);
 		Mockito.verify(jobRegistry).getJob(jobName);
 		Mockito.verify(jobOperator).startNextInstance(job);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.COMPLETED.getExitCode());
 	}
 
 	@Test
@@ -109,13 +115,16 @@ class CommandLineJobOperatorTests {
 		// given
 		long jobExecutionId = 1;
 		JobExecution jobExecution = mock();
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.stop(jobExecution)).thenReturn(true);
 
 		// when
-		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
-		this.commandLineJobOperator.stop(jobExecutionId);
+		int exitCode = this.commandLineJobOperator.stop(jobExecutionId);
 
 		// then
+		Assertions.assertEquals(JVM_EXITCODE_COMPLETED, exitCode);
 		Mockito.verify(jobOperator).stop(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.COMPLETED.getExitCode());
 	}
 
 	@Test
@@ -123,16 +132,19 @@ class CommandLineJobOperatorTests {
 		// given
 		long jobExecutionId = 1;
 		JobExecution jobExecution = mock();
+		JobExecution restartedExecution = mock();
 		Mockito.when(jobExecution.getStatus()).thenReturn(BatchStatus.FAILED);
-		Mockito.when(jobExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.restart(jobExecution)).thenReturn(restartedExecution);
+		Mockito.when(restartedExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
 
 		// when
-		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
-		Mockito.when(jobOperator.restart(jobExecution)).thenReturn(jobExecution);
-		this.commandLineJobOperator.restart(jobExecutionId);
+		int exitCode = this.commandLineJobOperator.restart(jobExecutionId);
 
 		// then
+		Assertions.assertEquals(JVM_EXITCODE_COMPLETED, exitCode);
 		Mockito.verify(jobOperator).restart(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.COMPLETED.getExitCode());
 	}
 
 	@Test
@@ -140,16 +152,19 @@ class CommandLineJobOperatorTests {
 		// given
 		long jobExecutionId = 1;
 		JobExecution jobExecution = mock();
+		JobExecution restartedExecution = mock();
 		Mockito.when(jobExecution.getStatus()).thenReturn(BatchStatus.STOPPED);
-		Mockito.when(jobExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
 		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
-		Mockito.when(jobOperator.restart(jobExecution)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.restart(jobExecution)).thenReturn(restartedExecution);
+		Mockito.when(restartedExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
 
 		// when
-		this.commandLineJobOperator.restart(jobExecutionId);
+		int exitCode = this.commandLineJobOperator.restart(jobExecutionId);
 
 		// then
+		Assertions.assertEquals(JVM_EXITCODE_COMPLETED, exitCode);
 		Mockito.verify(jobOperator).restart(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.COMPLETED.getExitCode());
 	}
 
 	@Test
@@ -166,6 +181,7 @@ class CommandLineJobOperatorTests {
 		// then
 		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
 		Mockito.verify(jobOperator, Mockito.never()).restart(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
 	}
 
 	@Test
@@ -173,16 +189,19 @@ class CommandLineJobOperatorTests {
 		// given
 		long jobExecutionId = 1;
 		JobExecution jobExecution = mock();
+		JobExecution abandonedExecution = mock();
 		Mockito.when(jobExecution.getStatus()).thenReturn(BatchStatus.STOPPED);
-		Mockito.when(jobExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
 		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
-		Mockito.when(jobOperator.abandon(jobExecution)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.abandon(jobExecution)).thenReturn(abandonedExecution);
+		Mockito.when(abandonedExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
 
 		// when
-		this.commandLineJobOperator.abandon(jobExecutionId);
+		int exitCode = this.commandLineJobOperator.abandon(jobExecutionId);
 
 		// then
+		Assertions.assertEquals(JVM_EXITCODE_COMPLETED, exitCode);
 		Mockito.verify(jobOperator).abandon(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.COMPLETED.getExitCode());
 	}
 
 	@Test
@@ -197,8 +216,9 @@ class CommandLineJobOperatorTests {
 		int exitCode = this.commandLineJobOperator.abandon(jobExecutionId);
 
 		// then
-		Assertions.assertEquals(ExitCodeMapper.JVM_EXITCODE_GENERIC_ERROR, exitCode); // JVM_EXITCODE_GENERIC_ERROR
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
 		Mockito.verify(jobOperator, Mockito.never()).abandon(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
 	}
 
 	@Test
@@ -258,16 +278,231 @@ class CommandLineJobOperatorTests {
 		// given
 		long jobExecutionId = 1;
 		JobExecution jobExecution = mock();
-
-		Mockito.when(jobExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
+		JobExecution recoveredExecution = mock();
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.recover(jobExecution)).thenReturn(recoveredExecution);
+		Mockito.when(recoveredExecution.getExitStatus()).thenReturn(ExitStatus.COMPLETED);
 
 		// when
-		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
-		Mockito.when(jobOperator.recover(jobExecution)).thenReturn(jobExecution);
-		this.commandLineJobOperator.recover(jobExecutionId);
+		int exitCode = this.commandLineJobOperator.recover(jobExecutionId);
 
 		// then
+		Assertions.assertEquals(JVM_EXITCODE_COMPLETED, exitCode);
 		Mockito.verify(jobOperator).recover(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.COMPLETED.getExitCode());
+	}
+
+	@Test
+	void startJobNotFound() throws Exception {
+		// given
+		String jobName = "unknownJob";
+		Mockito.when(jobRegistry.getJob(jobName)).thenReturn(null);
+
+		// when
+		int exitCode = this.commandLineJobOperator.start(jobName, new Properties());
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator, Mockito.never()).start(Mockito.any(Job.class), Mockito.any(JobParameters.class));
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void startExceptionThrown() throws Exception {
+		// given
+		String jobName = "job";
+		Properties parameters = new Properties();
+		Job job = mock();
+		JobParameters jobParameters = mock();
+		Mockito.when(jobRegistry.getJob(jobName)).thenReturn(job);
+		Mockito.when(jobParametersConverter.getJobParameters(parameters)).thenReturn(jobParameters);
+		Mockito.when(jobOperator.start(job, jobParameters)).thenThrow(new RuntimeException("error"));
+
+		// when
+		int exitCode = this.commandLineJobOperator.start(jobName, parameters);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator).start(job, jobParameters);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void startNextInstanceJobNotFound() throws Exception {
+		// given
+		String jobName = "unknownJob";
+		Mockito.when(jobRegistry.getJob(jobName)).thenReturn(null);
+
+		// when
+		int exitCode = this.commandLineJobOperator.startNextInstance(jobName);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator, Mockito.never()).startNextInstance(Mockito.any(Job.class));
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void startNextInstanceExceptionThrown() throws Exception {
+		// given
+		String jobName = "job";
+		Job job = mock();
+		Mockito.when(jobRegistry.getJob(jobName)).thenReturn(job);
+		Mockito.when(jobOperator.startNextInstance(job)).thenThrow(new RuntimeException("error"));
+
+		// when
+		int exitCode = this.commandLineJobOperator.startNextInstance(jobName);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator).startNextInstance(job);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void stopSignalNotSent() throws Exception {
+		// given
+		long jobExecutionId = 1;
+		JobExecution jobExecution = mock();
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.stop(jobExecution)).thenReturn(false);
+
+		// when
+		int exitCode = this.commandLineJobOperator.stop(jobExecutionId);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void stopJobExecutionNotFound() throws Exception {
+		// given
+		long jobExecutionId = 1;
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(null);
+
+		// when
+		int exitCode = this.commandLineJobOperator.stop(jobExecutionId);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator, Mockito.never()).stop(Mockito.any());
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void stopExceptionThrown() throws Exception {
+		// given
+		long jobExecutionId = 1;
+		JobExecution jobExecution = mock();
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.stop(jobExecution)).thenThrow(new RuntimeException("error"));
+
+		// when
+		int exitCode = this.commandLineJobOperator.stop(jobExecutionId);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator).stop(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void restartJobExecutionNotFound() throws Exception {
+		// given
+		long jobExecutionId = 1;
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(null);
+
+		// when
+		int exitCode = this.commandLineJobOperator.restart(jobExecutionId);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator, Mockito.never()).restart(Mockito.any());
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void restartExceptionThrown() throws Exception {
+		// given
+		long jobExecutionId = 1;
+		JobExecution jobExecution = mock();
+		Mockito.when(jobExecution.getStatus()).thenReturn(BatchStatus.FAILED);
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.restart(jobExecution)).thenThrow(new RuntimeException("error"));
+
+		// when
+		int exitCode = this.commandLineJobOperator.restart(jobExecutionId);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator).restart(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void abandonJobExecutionNotFound() throws Exception {
+		// given
+		long jobExecutionId = 1;
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(null);
+
+		// when
+		int exitCode = this.commandLineJobOperator.abandon(jobExecutionId);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator, Mockito.never()).abandon(Mockito.any());
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void abandonExceptionThrown() throws Exception {
+		// given
+		long jobExecutionId = 1;
+		JobExecution jobExecution = mock();
+		Mockito.when(jobExecution.getStatus()).thenReturn(BatchStatus.STOPPED);
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.abandon(jobExecution)).thenThrow(new RuntimeException("error"));
+
+		// when
+		int exitCode = this.commandLineJobOperator.abandon(jobExecutionId);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator).abandon(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void recoverJobExecutionNotFound() {
+		// given
+		long jobExecutionId = 1;
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(null);
+
+		// when
+		int exitCode = this.commandLineJobOperator.recover(jobExecutionId);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator, Mockito.never()).recover(Mockito.any());
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
+	}
+
+	@Test
+	void recoverExceptionThrown() {
+		// given
+		long jobExecutionId = 1;
+		JobExecution jobExecution = mock();
+		Mockito.when(jobRepository.getJobExecution(jobExecutionId)).thenReturn(jobExecution);
+		Mockito.when(jobOperator.recover(jobExecution)).thenThrow(new RuntimeException("error"));
+
+		// when
+		int exitCode = this.commandLineJobOperator.recover(jobExecutionId);
+
+		// then
+		Assertions.assertEquals(JVM_EXITCODE_GENERIC_ERROR, exitCode);
+		Mockito.verify(jobOperator).recover(jobExecution);
+		Mockito.verify(exitCodeMapper).intValue(ExitStatus.FAILED.getExitCode());
 	}
 
 }
