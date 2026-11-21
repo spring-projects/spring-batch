@@ -55,6 +55,7 @@ import org.springframework.batch.infrastructure.item.ItemReader;
 import org.springframework.batch.infrastructure.item.ItemStream;
 import org.springframework.batch.infrastructure.item.ItemStreamException;
 import org.springframework.batch.infrastructure.item.ItemWriter;
+import org.springframework.batch.infrastructure.item.support.AbstractItemCountingItemStreamItemReader;
 import org.springframework.batch.infrastructure.item.support.CompositeItemStream;
 import org.springframework.batch.infrastructure.support.transaction.ResourcelessTransactionManager;
 import org.springframework.core.retry.RetryException;
@@ -405,7 +406,9 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 	 * state, so the replayed reads remain counted from it. Replayed reads go through the
 	 * same retry and skip policies as in the previous execution: a read that is skipped
 	 * again consumes one read of the offset, as it did then, while a failure that cannot
-	 * be skipped fails the restart.
+	 * be skipped fails the restart. So does a skippable failure that leaves the item
+	 * count unchanged (see readerMoved), as reading it again would not be bounded by the
+	 * skip limit.
 	 */
 	private void positionReaderAfterScannedItems(ExecutionContext executionContext) throws Exception {
 		if (!executionContext.containsKey(CHUNK_SCAN_OFFSET)) {
@@ -417,6 +420,7 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 		}
 		ChunkTracker<I, O> tracker = this.chunkTracker.get();
 		for (int i = 0; i < offset; i++) {
+			int itemCountBeforeRead = readerItemCount();
 			try {
 				if (doRead() == null) {
 					return;
@@ -424,7 +428,8 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			}
 			catch (RetryException exception) {
 				Throwable cause = exception.getCause();
-				if (!(this.faultTolerant && this.skipPolicy.shouldSkip(cause, -1))) {
+				if (!(this.faultTolerant && this.skipPolicy.shouldSkip(cause, -1)
+						&& readerMoved(itemCountBeforeRead))) {
 					throw new ItemStreamException(
 							"Unable to position the reader after the " + offset + " already scanned reads", cause);
 				}
@@ -843,10 +848,11 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 
 	/*
 	 * Read the next chunk. The position of each item, in terms of reads that returned an
-	 * item or were skipped (a read that succeeds after being retried counts once) since
-	 * the reader checkpoint saved in the execution context, is added to readPositions so
-	 * that a restart after a failure during a scan of this chunk can resume right after
-	 * the items whose outcome was committed.
+	 * item or were skipped, apart from skips that left the item count unchanged (a read
+	 * that succeeds after being retried counts once), since the reader checkpoint saved
+	 * in the execution context, is added to readPositions so that a restart after a
+	 * failure during a scan of this chunk can resume right after the items whose outcome
+	 * was committed.
 	 */
 	private Chunk<I> readChunk(StepContribution contribution, List<Integer> readPositions) throws Exception {
 		Chunk<I> chunk = new Chunk<>();
@@ -873,6 +879,7 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			.start();
 		itemReadEvent.begin();
 		I item = null;
+		int itemCountBeforeRead = readerItemCount();
 		try (var scope = observation.openScope()) {
 			this.compositeItemReadListener.beforeRead();
 			item = doRead();
@@ -892,9 +899,12 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			if (this.faultTolerant && exception instanceof RetryException retryException) {
 				doSkipInRead(retryException, contribution);
 				// unlike the read count reported on the contribution, a skipped read
-				// still counts here: it moved the reader past its input, so a restart
-				// has to replay it to land on the same item
-				this.chunkTracker.get().recordRead();
+				// still counts here, so that a restart replays it to land on the same
+				// item, unless the item count did not change, as when a paging reader
+				// fails to read a page
+				if (readerMoved(itemCountBeforeRead)) {
+					this.chunkTracker.get().recordRead();
+				}
 			}
 			else {
 				throw exception;
@@ -908,6 +918,20 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			observation.stop();
 		}
 		return item;
+	}
+
+	private int readerItemCount() {
+		return (this.itemReader instanceof AbstractItemCountingItemStreamItemReader<?> countingReader)
+				? countingReader.getCurrentItemCount() : -1;
+	}
+
+	/*
+	 * Whether to consider that a read moved the reader, based on the item count of an
+	 * AbstractItemCountingItemStreamItemReader. Other readers, including wrapped ones,
+	 * are assumed to have moved, as before.
+	 */
+	private boolean readerMoved(int itemCountBeforeRead) {
+		return itemCountBeforeRead == -1 || readerItemCount() != itemCountBeforeRead;
 	}
 
 	private @Nullable I doRead() throws Exception {
@@ -1266,8 +1290,8 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 	 * @param input the item as read by the item reader
 	 * @param output the item as produced by the item processor
 	 * @param readPosition the number of reads, since the reader checkpoint saved in the
-	 * execution context, that returned an item or were skipped, up to and including the
-	 * one that returned the input item
+	 * execution context, that returned an item or were skipped (see readChunk), up to and
+	 * including the one that returned the input item
 	 */
 	private record ScanItem<I, O>(I input, O output, int readPosition) {
 	}
