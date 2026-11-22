@@ -27,6 +27,7 @@ import org.springframework.batch.core.repository.persistence.JobParameter;
 
 /**
  * @author Mahmoud Ben Hassine
+ * @author WooSeung Kim
  * @since 5.2.0
  */
 public class JobExecutionConverter {
@@ -42,10 +43,8 @@ public class JobExecutionConverter {
 			.forEach(parameter -> parameters.add(this.jobParameterConverter.toJobParameter(parameter)));
 		org.springframework.batch.core.job.JobExecution jobExecution = new org.springframework.batch.core.job.JobExecution(
 				source.getJobExecutionId(), jobInstance, new JobParameters(parameters));
-		jobExecution.addStepExecutions(source.getStepExecutions()
-			.stream()
-			.map(stepExecution -> this.stepExecutionConverter.toStepExecution(stepExecution, jobExecution))
-			.toList());
+		// Step executions are attached from the step execution collection by the
+		// explorer, as with JDBC. The embedded copy may be stale.
 		jobExecution.setStatus(source.getStatus());
 		jobExecution.setStartTime(source.getStartTime());
 		jobExecution.setCreateTime(source.getCreateTime());
