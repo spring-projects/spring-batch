@@ -1,5 +1,5 @@
 /*
- * Copyright 2006-2024 the original author or authors.
+ * Copyright 2006-present the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -52,6 +52,7 @@ import org.springframework.util.StringUtils;
  * @author Mahmoud Ben Hassine
  * @author Benjamin Hetz
  * @author Stefano Cordio
+ * @author Jinhui Kim
  * @since 2.0
  */
 public abstract class AbstractSqlPagingQueryProvider implements PagingQueryProvider {
@@ -134,6 +135,18 @@ public abstract class AbstractSqlPagingQueryProvider implements PagingQueryProvi
 	}
 
 	/**
+	 * A Map of sort keys, where each key is a SQL column reference used both to order the
+	 * generated query and to read the sort key back for the page that follows. A key may
+	 * be a column label ({@code id}), a qualified reference ({@code p.id}), or an ANSI
+	 * double-quoted identifier ({@code "A"} or {@code p."A"}): a quoted identifier is
+	 * matched against the result set column label as written, since a delimited
+	 * identifier is case sensitive, and spaces inside the quotes are kept.
+	 * <p>
+	 * When the query uses named parameters, a key that contains a character which is not
+	 * allowed in an unquoted parameter name (a quote character, for example) is bound
+	 * with the {@code :{...}} form. That form cannot carry the characters <code>{</code>,
+	 * <code>}</code> or <code>:</code> in the parameter name, so a sort key containing
+	 * one of them is supported with positional parameters only.
 	 * @param sortKeys key to use to sort and limit page content
 	 */
 	public void setSortKeys(Map<String, Order> sortKeys) {
@@ -162,12 +175,31 @@ public abstract class AbstractSqlPagingQueryProvider implements PagingQueryProvi
 
 	/**
 	 * The sort key placeholder will vary depending on whether named parameters or
-	 * traditional placeholders are used in query strings.
+	 * traditional placeholders are used in query strings. A sort key can be a quoted or
+	 * qualified SQL column reference, such as {@code "A"} or {@code t."A"}. As the quote
+	 * characters are not valid in a plain named parameter, such a key is wrapped in the
+	 * {@code :{...}} form, in which the braces delimit the parameter name.
 	 * @return placeholder for sortKey.
 	 */
 	@Override
 	public String getSortKeyPlaceHolder(String keyName) {
-		return usingNamedParameters ? ":_" + keyName : "?";
+		if (!usingNamedParameters) {
+			return "?";
+		}
+		String parameterName = "_" + keyName;
+		// A sort key can be a quoted or qualified column reference (for example "A"
+		// or t."A"), which is not a valid unquoted named parameter name
+		return isPlainParameterName(parameterName) ? ":" + parameterName : ":{" + parameterName + "}";
+	}
+
+	private static boolean isPlainParameterName(String parameterName) {
+		for (int i = 0; i < parameterName.length(); i++) {
+			char c = parameterName.charAt(i);
+			if (!Character.isLetterOrDigit(c) && c != '_' && c != '.') {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
