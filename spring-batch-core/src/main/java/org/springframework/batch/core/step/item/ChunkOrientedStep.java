@@ -15,9 +15,11 @@
  */
 package org.springframework.batch.core.step.item;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.Future;
 
 import io.micrometer.observation.Observation;
@@ -82,6 +84,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.Assert;
+import org.springframework.util.backoff.BackOff;
 
 import static org.springframework.batch.core.BatchConstants.BATCH_STEP_TYPE;
 import static org.springframework.batch.core.observability.BatchMetrics.METRICS_PREFIX;
@@ -175,6 +178,8 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 	private RetryPolicy retryPolicy = throwable -> false;
 
 	private final RetryTemplate retryTemplate = new RetryTemplate();
+
+	private final RetryTemplate chunkWriteRetryTemplate = new RetryTemplate();
 
 	private final CompositeRetryListener compositeRetryListener = new CompositeRetryListener();
 
@@ -389,6 +394,8 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 		if (this.faultTolerant) {
 			this.retryTemplate.setRetryPolicy(this.retryPolicy);
 			this.retryTemplate.setRetryListener(this.compositeRetryListener);
+			this.chunkWriteRetryTemplate.setRetryPolicy(new ChunkWriteRetryPolicy(this.retryPolicy));
+			this.chunkWriteRetryTemplate.setRetryListener(this.compositeRetryListener);
 		}
 	}
 
@@ -447,34 +454,12 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 	protected void doExecute(StepExecution stepExecution) throws Exception {
 		stepExecution.getExecutionContext().put(BATCH_STEP_TYPE, this.getClass().getName());
 		while (this.chunkTracker.get().moreItems() && !interrupted(stepExecution)) {
-			// process next chunk in its own transaction
-			this.transactionTemplate.executeWithoutResult(transactionStatus -> {
-				ChunkTransactionEvent chunkTransactionEvent = new ChunkTransactionEvent(stepExecution.getStepName(),
-						stepExecution.getId());
-				chunkTransactionEvent.begin();
-				markUnknownIfOutcomeIsUnknown(stepExecution);
-				restoreStateIfNotCommitted(stepExecution, StepExecutionState.of(stepExecution));
-				StepContribution contribution = stepExecution.createStepContribution();
-				ChunkTracker<I, O> tracker = this.chunkTracker.get();
-				boolean scanning = tracker.isScanMode();
-				processNextChunk(transactionStatus, contribution, stepExecution);
-
-				// Skip update during rollback to avoid OptimisticLockingFailureException
-				if (transactionStatus.isRollbackOnly()) {
-					// Explicitly mark as locally rollback-only to prevent
-					// UnexpectedRollbackException when the transaction manager
-					// (eg JpaTransactionManager) has marked it as globally rollback-only
-					// (eg after a JPA flush failure) but not locally rollback-only.
-					transactionStatus.setRollbackOnly();
-					chunkTransactionEvent.transactionStatus = BatchMetrics.STATUS_ROLLED_BACK;
-					chunkTransactionEvent.commit();
-					return;
-				}
-
-				saveState(stepExecution, tracker, scanning);
-				chunkTransactionEvent.transactionStatus = BatchMetrics.STATUS_COMMITTED;
-				chunkTransactionEvent.commit();
-			});
+			if (this.faultTolerant && !this.chunkTracker.get().isScanMode()) {
+				processNextChunkWithRetry(stepExecution);
+			}
+			else {
+				processNextChunkInTransaction(stepExecution);
+			}
 			// a scanned item skipped on write is rolled back with its transaction, so the
 			// skip is committed in a new transaction, as if the item had been written:
 			// otherwise, a restart after the step ended (or the JVM crashed) before the
@@ -490,6 +475,91 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 					saveState(stepExecution, tracker, true);
 				});
 			}
+		}
+	}
+
+	/*
+	 * Process the next chunk in its own transaction.
+	 */
+	private void processNextChunkInTransaction(StepExecution stepExecution) {
+		this.transactionTemplate.executeWithoutResult(transactionStatus -> {
+			ChunkTransactionEvent chunkTransactionEvent = new ChunkTransactionEvent(stepExecution.getStepName(),
+					stepExecution.getId());
+			chunkTransactionEvent.begin();
+			markUnknownIfOutcomeIsUnknown(stepExecution);
+			restoreStateIfNotCommitted(stepExecution, StepExecutionState.of(stepExecution));
+			StepContribution contribution = stepExecution.createStepContribution();
+			ChunkTracker<I, O> tracker = this.chunkTracker.get();
+			boolean scanning = tracker.isScanMode();
+			processNextChunk(transactionStatus, contribution, stepExecution);
+
+			// Skip update during rollback to avoid OptimisticLockingFailureException
+			if (transactionStatus.isRollbackOnly()) {
+				// Explicitly mark as locally rollback-only to prevent
+				// UnexpectedRollbackException when the transaction manager
+				// (eg JpaTransactionManager) has marked it as globally rollback-only
+				// (eg after a JPA flush failure) but not locally rollback-only.
+				transactionStatus.setRollbackOnly();
+				chunkTransactionEvent.transactionStatus = BatchMetrics.STATUS_ROLLED_BACK;
+				chunkTransactionEvent.commit();
+				return;
+			}
+
+			saveState(stepExecution, tracker, scanning);
+			chunkTransactionEvent.transactionStatus = BatchMetrics.STATUS_COMMITTED;
+			chunkTransactionEvent.commit();
+		});
+	}
+
+	/*
+	 * Retry a failed chunk write in a new transaction, so that failed attempts are rolled
+	 * back. When the retry is exhausted, scan the chunk if the failure is skippable.
+	 */
+	private void processNextChunkWithRetry(StepExecution stepExecution) throws Exception {
+		ChunkTracker<I, O> tracker = this.chunkTracker.get();
+		Retryable<Void> chunkWrite = new Retryable<>() {
+			@Override
+			public Void execute() throws Throwable {
+				processNextChunkInTransaction(stepExecution);
+				Throwable writeFailure = tracker.consumeWriteFailure();
+				if (writeFailure != null) {
+					throw writeFailure;
+				}
+				return null;
+			}
+
+			@Override
+			public String getName() {
+				return "Retryable write operation";
+			}
+		};
+		try {
+			this.chunkWriteRetryTemplate.execute(chunkWrite);
+		}
+		catch (RetryException retryException) {
+			Throwable cause = retryException.getCause();
+			if (!tracker.isWriteFailure(cause)) {
+				// the chunk failed before or after the write
+				if (cause instanceof Error error) {
+					throw error;
+				}
+				throw (RuntimeException) Objects.requireNonNull(cause);
+			}
+			List<ScanItem<I, O>> failedItems = Objects.requireNonNull(tracker.getWriteRetryItems());
+			long pendingFilterCount = tracker.getPendingFilterCount();
+			if (this.skipPolicy.shouldSkip(cause, -1)) {
+				if (logger.isDebugEnabled()) {
+					logger.debug("Chunk write failed with a skippable exception, entering scan mode "
+							+ "for next transaction", cause);
+				}
+				tracker.enterScanMode(failedItems, pendingFilterCount);
+				return;
+			}
+			logger.error("Chunk write failed with an exception that cannot be skipped", cause);
+			throw new FatalStepExecutionException("Unable to process chunk", retryException);
+		}
+		finally {
+			tracker.writeRetryCompleted();
 		}
 	}
 
@@ -650,6 +720,16 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 				return;
 			}
 
+			@Nullable List<ScanItem<I, O>> writeRetryItems = tracker.getWriteRetryItems();
+			if (writeRetryItems != null) {
+				logger.debug("Retrying chunk write in new transaction after rollback");
+				// re-processed in the current thread, as during a scan
+				processedChunk = reprocessChunk(writeRetryItems, contribution, scanItems);
+				writeChunk(processedChunk, scanItems, contribution, status);
+				stepExecution.incrementCommitCount();
+				return;
+			}
+
 			// read items and submit concurrent item processing tasks
 			List<Integer> readPositions = new ArrayList<>();
 			for (int i = 0; i < this.chunkSize && this.chunkTracker.get().moreItems(); i++) {
@@ -693,6 +773,10 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 		catch (InterruptedException e) {
 			status.setRollbackOnly();
 			stepExecution.incrementRollbackCount();
+			// thrown by the writer: retried or scanned by processNextChunkWithRetry()
+			if (!scanning && tracker.hasWriteFailure()) {
+				return;
+			}
 			stepExecution.setTerminateOnly();
 			itemProcessingTasks.forEach(task -> task.cancel(true));
 			Thread.currentThread().interrupt();
@@ -702,12 +786,9 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			status.setRollbackOnly();
 			stepExecution.incrementRollbackCount();
 
-			// the write of this chunk has just failed with a skippable exception and the
-			// chunk has been queued for scanning: roll back and start the scan in the
-			// next transaction. This rollback is an expected part of the skip algorithm
-			// and not a step failure, so it is only reported at debug level.
-			if (!scanning && tracker.isScanMode()) {
-				logger.debug("Chunk transaction rolled back, scan will execute in next transaction");
+			// retried or scanned in a new transaction by processNextChunkWithRetry()
+			if (!scanning && tracker.hasWriteFailure()) {
+				logger.debug("Chunk transaction rolled back after a write failure");
 				return;
 			}
 
@@ -763,13 +844,21 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 				return;
 			}
 
-			List<Integer> readPositions = new ArrayList<>();
-			inputChunk = readChunk(contribution, readPositions);
-			if (inputChunk.isEmpty()) {
-				return;
+			@Nullable List<ScanItem<I, O>> writeRetryItems = tracker.getWriteRetryItems();
+			if (writeRetryItems != null) {
+				logger.debug("Retrying chunk write in new transaction after rollback");
+				compositeChunkListener.beforeChunk(new Chunk<>(writeRetryItems.stream().map(ScanItem::input).toList()));
+				processedChunk = reprocessChunk(writeRetryItems, contribution, scanItems);
 			}
-			compositeChunkListener.beforeChunk(inputChunk);
-			processedChunk = processChunk(inputChunk, readPositions, contribution, scanItems);
+			else {
+				List<Integer> readPositions = new ArrayList<>();
+				inputChunk = readChunk(contribution, readPositions);
+				if (inputChunk.isEmpty()) {
+					return;
+				}
+				compositeChunkListener.beforeChunk(inputChunk);
+				processedChunk = processChunk(inputChunk, readPositions, contribution, scanItems);
+			}
 			writeChunk(processedChunk, scanItems, contribution, status);
 			compositeChunkListener.afterChunk(processedChunk);
 			stepExecution.incrementCommitCount();
@@ -778,13 +867,10 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			status.setRollbackOnly();
 			stepExecution.incrementRollbackCount();
 
-			// the write of this chunk has just failed with a skippable exception and the
-			// chunk has been queued for scanning: roll back and start the scan in the
-			// next transaction. This rollback is an expected part of the skip algorithm
-			// and not a step failure, so it is only reported at debug level.
-			if (!scanning && tracker.isScanMode()) {
+			// retried or scanned in a new transaction by processNextChunkWithRetry()
+			if (!scanning && tracker.hasWriteFailure()) {
 				notifyChunkError(e, processedChunk);
-				logger.debug("Chunk transaction rolled back, scan will execute in next transaction");
+				logger.debug("Chunk transaction rolled back after a write failure");
 				return;
 			}
 
@@ -953,6 +1039,22 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 		return processedChunk;
 	}
 
+	/*
+	 * Re-process the items of a retried chunk write, as during a scan.
+	 */
+	private Chunk<O> reprocessChunk(List<ScanItem<I, O>> items, StepContribution contribution,
+			List<ScanItem<I, O>> scanItems) throws Exception {
+		Chunk<O> processedChunk = new Chunk<>();
+		for (ScanItem<I, O> item : items) {
+			O processedItem = this.processorTransactional ? processItem(item.input(), contribution) : item.output();
+			if (processedItem != null) {
+				processedChunk.add(processedItem);
+				scanItems.add(new ScanItem<>(item.input(), processedItem, item.readPosition()));
+			}
+		}
+		return processedChunk;
+	}
+
 	private @Nullable O processItem(I item, StepContribution contribution) throws Exception {
 		ItemProcessEvent itemProcessEvent = new ItemProcessEvent(contribution.getStepExecution().getStepName(),
 				contribution.getStepExecution().getId());
@@ -1049,11 +1151,22 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 					contribution.getStepExecution().getStepName())
 			.start();
 		chunkWriteEvent.begin();
+		boolean writing = false;
 		try (var scope = observation.openScope()) {
 			this.compositeItemWriteListener.beforeWrite(chunk);
-			doWrite(chunk);
-			// the write may return normally (eg because a retried write attempt no
-			// longer throws) even though a participant (eg a JPA transaction manager,
+			writing = true;
+			try {
+				doWrite(chunk);
+			}
+			catch (Error error) {
+				if (!this.faultTolerant) {
+					throw error;
+				}
+				throw new WriteError(error);
+			}
+			writing = false;
+			// the write may return normally (eg because the writer swallowed an
+			// exception) even though a participant (eg a JPA transaction manager,
 			// after a resource-level failure like an OptimisticLockException) has
 			// independently marked the transaction rollback-only: the chunk must not be
 			// counted as written in that case
@@ -1076,23 +1189,14 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 				logger.error("Chunk write completed but the transaction was independently marked rollback-only",
 						exception);
 			}
-			else if (this.faultTolerant && exception instanceof RetryException retryException
-					&& this.skipPolicy.shouldSkip(retryException.getCause(), -1)) {
-				// the write failed (after exhausting the retry policy, which may allow
-				// no retry at all) with an exception the skip policy accepts: queue the
-				// chunk for scanning so that the offending item can be identified and
-				// skipped. This is an expected part of the skip algorithm and not a step
-				// failure, so it is only reported at debug level, and with the exception
-				// raised by the writer rather than the RetryException wrapping it.
-				if (logger.isDebugEnabled()) {
-					logger.debug("Chunk write failed with a skippable exception, entering scan mode "
-							+ "for next transaction", retryException.getCause());
-				}
+			else if (this.faultTolerant && writing) {
 				// Without synchronization the filter contribution is already retained on
 				// rollback.
 				long pendingFilterCount = TransactionSynchronizationManager.isSynchronizationActive()
 						? contribution.getFilterCount() : 0;
-				this.chunkTracker.get().enterScanMode(scanItems, pendingFilterCount);
+				Throwable writeFailure = (exception instanceof WriteError) ? exception.getCause() : exception;
+				this.chunkTracker.get()
+					.writeFailed(Objects.requireNonNull(writeFailure), scanItems, pendingFilterCount);
 			}
 			else {
 				logger.error("Chunk write failed with an exception that cannot be skipped");
@@ -1106,24 +1210,8 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 	}
 
 	private void doWrite(Chunk<O> chunk) throws Exception {
-		if (this.faultTolerant) {
-			Retryable<Void> retryableWrite = new Retryable<>() {
-				@Override
-				public Void execute() throws Throwable {
-					itemWriter.write(chunk);
-					return null;
-				}
-
-				@Override
-				public String getName() {
-					return "Retryable write operation";
-				}
-			};
-			this.retryTemplate.execute(retryableWrite);
-		}
-		else {
-			this.itemWriter.write(chunk);
-		}
+		// retried in a new transaction by processNextChunkWithRetry()
+		this.itemWriter.write(chunk);
 	}
 
 	/*
@@ -1203,6 +1291,35 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 	}
 
 	/*
+	 * Retry only write failures, as the given policy does. A retried attempt that fails
+	 * before or after the write is not retried.
+	 */
+	private class ChunkWriteRetryPolicy implements RetryPolicy {
+
+		private final RetryPolicy delegate;
+
+		ChunkWriteRetryPolicy(RetryPolicy delegate) {
+			this.delegate = delegate;
+		}
+
+		@Override
+		public boolean shouldRetry(Throwable throwable) {
+			return chunkTracker.get().isWriteFailure(throwable) && this.delegate.shouldRetry(throwable);
+		}
+
+		@Override
+		public Duration getTimeout() {
+			return this.delegate.getTimeout();
+		}
+
+		@Override
+		public BackOff getBackOff() {
+			return this.delegate.getBackOff();
+		}
+
+	}
+
+	/*
 	 * Signals that a write returned normally while the transaction it ran in had already
 	 * been independently marked rollback-only by a participant (eg a JPA transaction
 	 * manager, after a resource-level failure like an OptimisticLockException that a
@@ -1210,6 +1327,18 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 	 * same failure handling as a write that threw, so that the chunk is never counted as
 	 * committed.
 	 */
+	/*
+	 * Wraps an Error thrown by the writer, so that the chunk is rolled back like after
+	 * any write failure. The Error itself is retried or skipped.
+	 */
+	private static class WriteError extends RuntimeException {
+
+		WriteError(Error error) {
+			super(error);
+		}
+
+	}
+
 	private static class SilentlyRolledBackException extends RuntimeException {
 
 		SilentlyRolledBackException(String message) {
@@ -1297,6 +1426,12 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 
 		private long pendingFilterCount;
 
+		@Nullable private List<ScanItem<I, O>> writeRetryItems;
+
+		@Nullable private Throwable writeFailure;
+
+		@Nullable private Throwable lastWriteFailure;
+
 		void init() {
 			this.moreItems = true;
 			this.scanMode = false;
@@ -1305,6 +1440,50 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			this.lastScannedReadPosition = 0;
 			this.scannedItemSkipped = false;
 			this.pendingFilterCount = 0;
+			this.writeRetryItems = null;
+			this.writeFailure = null;
+			this.lastWriteFailure = null;
+		}
+
+		/*
+		 * Keep the items of the last failed attempt for the next one and the scan, and
+		 * the items filtered out by all attempts.
+		 */
+		void writeFailed(Throwable exception, List<ScanItem<I, O>> scanItems, long filterCount) {
+			this.writeFailure = exception;
+			this.pendingFilterCount = (this.writeRetryItems == null) ? filterCount
+					: this.pendingFilterCount + filterCount;
+			this.writeRetryItems = List.copyOf(scanItems);
+		}
+
+		boolean hasWriteFailure() {
+			return this.writeFailure != null;
+		}
+
+		@Nullable Throwable consumeWriteFailure() {
+			Throwable exception = this.writeFailure;
+			if (exception != null) {
+				this.lastWriteFailure = exception;
+			}
+			this.writeFailure = null;
+			return exception;
+		}
+
+		boolean isWriteFailure(@Nullable Throwable throwable) {
+			return throwable != null && throwable == this.lastWriteFailure;
+		}
+
+		/*
+		 * The items of the chunk write being retried, if any.
+		 */
+		@Nullable List<ScanItem<I, O>> getWriteRetryItems() {
+			return this.writeRetryItems;
+		}
+
+		void writeRetryCompleted() {
+			this.writeRetryItems = null;
+			this.writeFailure = null;
+			this.lastWriteFailure = null;
 		}
 
 		/*

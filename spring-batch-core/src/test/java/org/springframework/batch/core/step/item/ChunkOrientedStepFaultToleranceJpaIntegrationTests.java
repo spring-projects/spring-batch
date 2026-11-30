@@ -63,6 +63,7 @@ import org.springframework.test.jdbc.JdbcTestUtils;
  * JPA setup.
  *
  * @author Mahmoud Ben Hassine
+ * @author Kim ByeongChang
  */
 public class ChunkOrientedStepFaultToleranceJpaIntegrationTests {
 
@@ -92,20 +93,13 @@ public class ChunkOrientedStepFaultToleranceJpaIntegrationTests {
 	}
 
 	/*
-	 * Regression test for https://github.com/spring-projects/spring-batch/issues/5509: a
-	 * retry configured for an exception that marks the transaction rollback-only (eg an
-	 * OptimisticLockException raised by a JPA flush) is retried in place, in the same
-	 * transaction. If the retried write no longer throws (because the persistence context
-	 * already reflects the failed attempt, so there is nothing left to flush), the chunk
-	 * write must not be counted as written and committed: the transaction it ran in is
-	 * still rolled back, so the step must fail instead of silently discarding the write.
+	 * A write failure that marks the transaction rollback-only is retried in a new
+	 * transaction.
 	 */
 	@Test
-	void testChunkFailsWhenInPlaceRetrySucceedsOnAnAlreadyDoomedTransaction() throws Exception {
-		// given: a row that a concurrent process will update between the writer's read
-		// and its flush, so that the writer's own flush fails with an
-		// OptimisticLockException and marks the transaction rollback-only
-		ApplicationContext context = new AnnotationConfigApplicationContext(OptimisticLockingJobConfiguration.class);
+	void testRetriedWriteRecoversInNewTransactionAfterOptimisticLockFailure() throws Exception {
+		// given: the first flush fails with an OptimisticLockException
+		ApplicationContext context = optimisticLockingContext(false);
 		JobOperator jobOperator = context.getBean(JobOperator.class);
 		Job job = context.getBean(Job.class);
 		JdbcTemplate jdbcTemplate = context.getBean(JdbcTemplate.class);
@@ -114,9 +108,33 @@ public class ChunkOrientedStepFaultToleranceJpaIntegrationTests {
 		// when
 		JobExecution jobExecution = jobOperator.start(job, new JobParameters());
 
-		// then: the in-place retry "succeeds" without an exception, but the transaction
-		// it ran in is rolled back, so the step must fail instead of reporting COMPLETED
-		// for a write that was never actually persisted
+		// then
+		StepExecution stepExecution = jobExecution.getStepExecutions().iterator().next();
+		Assertions.assertEquals(BatchStatus.COMPLETED, stepExecution.getStatus());
+		Assertions.assertEquals(1, stepExecution.getWriteCount());
+		Assertions.assertEquals(1, stepExecution.getCommitCount());
+		Assertions.assertEquals(1, stepExecution.getRollbackCount());
+		String persistedName = jdbcTemplate.queryForObject("select name from person_target where id = 1", String.class);
+		Assertions.assertEquals("v2", persistedName);
+	}
+
+	/*
+	 * Regression test for https://github.com/spring-projects/spring-batch/issues/5509: a
+	 * write that returns normally on a rollback-only transaction fails the step.
+	 */
+	@Test
+	void testChunkFailsWhenWriteReturnsNormallyOnAnAlreadyDoomedTransaction() throws Exception {
+		// given
+		ApplicationContext context = optimisticLockingContext(true);
+		JobOperator jobOperator = context.getBean(JobOperator.class);
+		Job job = context.getBean(Job.class);
+		JdbcTemplate jdbcTemplate = context.getBean(JdbcTemplate.class);
+		jdbcTemplate.update("insert into person_target (id, name, version) values (1, 'v1', 0)");
+
+		// when
+		JobExecution jobExecution = jobOperator.start(job, new JobParameters());
+
+		// then
 		StepExecution stepExecution = jobExecution.getStepExecutions().iterator().next();
 		Assertions.assertEquals(BatchStatus.FAILED, stepExecution.getStatus());
 		Assertions.assertEquals(0, stepExecution.getWriteCount());
@@ -124,6 +142,14 @@ public class ChunkOrientedStepFaultToleranceJpaIntegrationTests {
 		Assertions.assertEquals(1, stepExecution.getRollbackCount());
 		String persistedName = jdbcTemplate.queryForObject("select name from person_target where id = 1", String.class);
 		Assertions.assertEquals("v1", persistedName);
+	}
+
+	private static ApplicationContext optimisticLockingContext(boolean swallowFlushFailure) {
+		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
+		context.registerBean("swallowFlushFailure", Boolean.class, () -> swallowFlushFailure);
+		context.register(OptimisticLockingJobConfiguration.class);
+		context.refresh();
+		return context;
 	}
 
 	@Configuration
@@ -163,7 +189,7 @@ public class ChunkOrientedStepFaultToleranceJpaIntegrationTests {
 
 		@Bean
 		public Step step(JobRepository jobRepository, JpaTransactionManager transactionManager,
-				EntityManagerFactory entityManagerFactory, JdbcTemplate jdbcTemplate) {
+				EntityManagerFactory entityManagerFactory, JdbcTemplate jdbcTemplate, Boolean swallowFlushFailure) {
 			AtomicInteger writeInvocations = new AtomicInteger();
 			ItemWriter<Integer> writer = chunk -> {
 				EntityManager entityManager = EntityManagerFactoryUtils
@@ -178,10 +204,16 @@ public class ChunkOrientedStepFaultToleranceJpaIntegrationTests {
 				}
 				// attempt 1: flush throws OptimisticLockException and marks the
 				// transaction rollback-only
-				// attempt 2 (in-place retry, same transaction): the entity is no longer
-				// dirty, so this does not throw, even though the transaction is
-				// already doomed
-				entityManager.flush();
+				// attempt 2 (new transaction): the entity is reloaded, so the flush
+				// succeeds
+				try {
+					entityManager.flush();
+				}
+				catch (OptimisticLockException exception) {
+					if (!swallowFlushFailure) {
+						throw exception;
+					}
+				}
 			};
 			return new ChunkOrientedStepBuilder<Integer, Integer>(jobRepository, 10)
 				.reader(new ListItemReader<>(List.of(1)))

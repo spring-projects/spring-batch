@@ -62,6 +62,17 @@ In XML, retry should be configured as follows:
 The `Step` allows a limit for the number of times an individual item can be retried and a
 list of exceptions that are "`retryable`".
 
+[[retryLogicAndTransactions]]
+== Retry and Transactions
+
+When the `ItemWriter` fails with a retryable exception, the chunk transaction is rolled
+back and the chunk is written again in a new transaction, so only the successful attempt
+is committed. The items are not read again, and are re-processed unless the
+`ItemProcessor` is non-transactional. When the retry is exhausted, the chunk is scanned if
+the exception is skippable, and the step fails otherwise.
+
+Failed reads and `ItemProcessor` calls are retried in the current transaction.
+
 [[retryLogicAndReaders]]
 == Retry and `ItemReader`
 
