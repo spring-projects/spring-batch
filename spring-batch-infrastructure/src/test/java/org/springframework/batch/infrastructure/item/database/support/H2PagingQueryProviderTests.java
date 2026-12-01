@@ -1,5 +1,5 @@
 /*
- * Copyright 2006-2022 the original author or authors.
+ * Copyright 2006-present the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,6 +16,10 @@
 package org.springframework.batch.infrastructure.item.database.support;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +33,16 @@ class H2PagingQueryProviderTests extends AbstractSqlPagingQueryProviderTests {
 
 	H2PagingQueryProviderTests() {
 		pagingQueryProvider = new H2PagingQueryProvider();
+	}
+
+	@Test
+	void testInitWithCastOperator() throws Exception {
+		pagingQueryProvider.setWhereClause("created::date = ?");
+
+		pagingQueryProvider.init(mock(DataSource.class));
+
+		assertFalse(pagingQueryProvider.isUsingNamedParameters());
+		assertEquals(1, pagingQueryProvider.getParameterCount());
 	}
 
 	@Test

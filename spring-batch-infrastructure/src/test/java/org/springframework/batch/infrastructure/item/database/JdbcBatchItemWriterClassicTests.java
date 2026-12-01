@@ -1,5 +1,5 @@
 /*
- * Copyright 2006-2023 the original author or authors.
+ * Copyright 2006-present the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -99,6 +99,17 @@ class JdbcBatchItemWriterClassicTests {
 
 		writer.setItemPreparedStatementSetter((item, ps) -> {
 		});
+		writer.afterPropertiesSet();
+	}
+
+	@Test
+	void testAfterPropertiesSetWithCastOperator() {
+		writer = new JdbcBatchItemWriter<>();
+		writer.setJdbcTemplate(new NamedParameterJdbcTemplate(jdbcTemplate));
+		writer.setSql("insert into foo (id, payload) values (?, ?::jsonb)");
+		writer.setItemPreparedStatementSetter((item, ps) -> {
+		});
+
 		writer.afterPropertiesSet();
 	}
 
