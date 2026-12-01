@@ -18,17 +18,22 @@ package org.springframework.batch.core.repository.migration;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.springframework.batch.core.job.parameters.JobParameters;
+import org.springframework.batch.core.repository.support.JdbcJobRepositoryFactoryBean;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.support.JdbcTransactionManager;
 
 /**
  * Integration tests for H2 migration script for v6.0
  *
  * @author Jinwoo Bae
  * @author Mahmoud Ben Hassine
+ * @author WooSeung Kim
  */
 @Disabled("On purpose, not part of the CI build. Used on demand to validate migration scripts.")
 class H2MigrationScriptIntegrationTests {
@@ -44,6 +49,37 @@ class H2MigrationScriptIntegrationTests {
 				"src/main/resources/org/springframework/batch/core/migration/6.0/migration-h2.sql"));
 
 		Assertions.assertDoesNotThrow(() -> databasePopulator.execute(datasource));
+	}
+
+	@Test
+	void migrationShouldPreserveTheNextJobInstanceId() throws Exception {
+		EmbeddedDatabase datasource = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2)
+			.generateUniqueName(true)
+			.addScript("file:src/test/resources/org/springframework/batch/core/repository/migration/schema-h2-v5.2.sql")
+			.build();
+		try {
+			JdbcTemplate jdbc = new JdbcTemplate(datasource);
+			jdbc.update("""
+					INSERT INTO BATCH_JOB_INSTANCE (JOB_INSTANCE_ID, VERSION, JOB_NAME, JOB_KEY)
+					VALUES (NEXT VALUE FOR BATCH_JOB_SEQ, 0, 'oldJob', 'key')
+					""");
+			// leave a gap, as a rolled back job instance creation does
+			jdbc.queryForObject("VALUES NEXT VALUE FOR BATCH_JOB_SEQ", Long.class);
+
+			new ResourceDatabasePopulator(new FileSystemResource(
+					"src/main/resources/org/springframework/batch/core/migration/6.0/migration-h2.sql"))
+				.execute(datasource);
+
+			JdbcJobRepositoryFactoryBean factory = new JdbcJobRepositoryFactoryBean();
+			factory.setDataSource(datasource);
+			factory.setTransactionManager(new JdbcTransactionManager(datasource));
+			factory.afterPropertiesSet();
+
+			Assertions.assertEquals(3L, factory.getObject().createJobInstance("newJob", new JobParameters()).getId());
+		}
+		finally {
+			datasource.shutdown();
+		}
 	}
 
 }
