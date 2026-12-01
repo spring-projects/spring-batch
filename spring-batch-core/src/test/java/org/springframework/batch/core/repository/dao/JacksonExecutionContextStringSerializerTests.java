@@ -21,6 +21,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -184,6 +185,91 @@ class JacksonExecutionContextStringSerializerTests {
 
 		// then
 		assertThrows(InvalidTypeIdException.class, () -> serializer.deserialize(inputStream));
+	}
+
+	@Test
+	void testZonedDateTimeWithZoneRegionRoundTrip() throws IOException {
+		// given
+		JacksonExecutionContextStringSerializer serializer = new JacksonExecutionContextStringSerializer();
+		ZonedDateTime zonedDateTime = ZonedDateTime.of(2026, 11, 4, 10, 15, 30, 123456789, ZoneId.of("Europe/Paris"));
+
+		// when
+		Object deserialized = roundTrip(serializer, zonedDateTime);
+
+		// then
+		assertEquals(zonedDateTime, deserialized);
+		assertEquals(ZoneId.of("Europe/Paris"), ((ZonedDateTime) deserialized).getZone());
+	}
+
+	@Test
+	void testZonedDateTimeWithOffsetZoneRoundTrip() throws IOException {
+		// given
+		JacksonExecutionContextStringSerializer serializer = new JacksonExecutionContextStringSerializer();
+		ZonedDateTime zonedDateTime = ZonedDateTime.of(2026, 11, 4, 10, 15, 30, 0, ZoneOffset.ofHours(5));
+
+		// when
+		Object deserialized = roundTrip(serializer, zonedDateTime);
+
+		// then
+		assertEquals(zonedDateTime, deserialized);
+	}
+
+	@Test
+	void testZonedDateTimeAtDaylightSavingTimeOverlapRoundTrip() throws IOException {
+		// given
+		JacksonExecutionContextStringSerializer serializer = new JacksonExecutionContextStringSerializer();
+		ZonedDateTime local = ZonedDateTime.of(2026, 10, 25, 2, 30, 0, 0, ZoneId.of("Europe/Paris"));
+		ZonedDateTime earlier = local.withEarlierOffsetAtOverlap();
+		ZonedDateTime later = local.withLaterOffsetAtOverlap();
+
+		// when
+		Object deserializedEarlier = roundTrip(serializer, earlier);
+		Object deserializedLater = roundTrip(serializer, later);
+
+		// then
+		assertEquals(earlier, deserializedEarlier);
+		assertEquals(later, deserializedLater);
+	}
+
+	@Test
+	void testOffsetDateTimeRoundTrip() throws IOException {
+		// given
+		JacksonExecutionContextStringSerializer serializer = new JacksonExecutionContextStringSerializer();
+		OffsetDateTime offsetDateTime = OffsetDateTime.of(2026, 11, 4, 10, 15, 30, 0,
+				ZoneOffset.ofHoursMinutes(-3, -30));
+
+		// when
+		Object deserialized = roundTrip(serializer, offsetDateTime);
+
+		// then
+		assertEquals(offsetDateTime, deserialized);
+	}
+
+	@Test
+	void testZonedDateTimeWrittenWithoutZoneRegionIsStillReadable() throws IOException {
+		// given: the format written before the zone region was serialized
+		JacksonExecutionContextStringSerializer serializer = new JacksonExecutionContextStringSerializer();
+		String json = "{\"zonedDateTime\":[\"java.time.ZonedDateTime\",\"2026-11-04T10:15:30+01:00\"],"
+				+ "\"offsetDateTime\":[\"java.time.OffsetDateTime\",\"2026-11-04T10:15:30+05:00\"]}";
+
+		// when
+		Map<String, Object> deserialized = serializer
+			.deserialize(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+
+		// then: same instant, with the offset that was stored
+		assertEquals(ZonedDateTime.of(2026, 11, 4, 10, 15, 30, 0, ZoneOffset.ofHours(1)),
+				deserialized.get("zonedDateTime"));
+		assertEquals(OffsetDateTime.of(2026, 11, 4, 10, 15, 30, 0, ZoneOffset.ofHours(5)),
+				deserialized.get("offsetDateTime"));
+	}
+
+	private static Object roundTrip(JacksonExecutionContextStringSerializer serializer, Object value)
+			throws IOException {
+		Map<String, Object> context = new HashMap<>();
+		context.put("value", value);
+		ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+		serializer.serialize(context, outputStream);
+		return serializer.deserialize(new ByteArrayInputStream(outputStream.toByteArray())).get("value");
 	}
 
 }
