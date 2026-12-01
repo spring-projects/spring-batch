@@ -202,4 +202,42 @@ public class JdbcJobInstanceDaoTests {
 		assertEquals("import_job", jobInstances.get(0).getJobName());
 	}
 
+	@Test
+	void testGetJobInstancesByNameReturnsAllTheInstancesOfTheName() {
+		jdbcJobInstanceDao.createJobInstance("job", new JobParametersBuilder().addString("run", "1").toJobParameters());
+		jdbcJobInstanceDao.createJobInstance("job", new JobParametersBuilder().addString("run", "2").toJobParameters());
+		jdbcJobInstanceDao.createJobInstance("otherJob", new JobParameters());
+
+		List<JobInstance> jobInstances = jdbcJobInstanceDao.getJobInstances("job");
+
+		assertEquals(2, jobInstances.size());
+		jobInstances.forEach(jobInstance -> assertEquals("job", jobInstance.getJobName()));
+		assertTrue(jdbcJobInstanceDao.getJobInstances("unknown").isEmpty());
+	}
+
+	@Test
+	void testGetJobInstancesByNameDoesNotTreatPercentAsWildcard() {
+		jdbcJobInstanceDao.createJobInstance("100%", new JobParameters());
+		jdbcJobInstanceDao.createJobInstance("100", new JobParameters());
+		jdbcJobInstanceDao.createJobInstance("1000", new JobParameters());
+
+		List<JobInstance> jobInstances = jdbcJobInstanceDao.getJobInstances("100%");
+
+		assertEquals(1, jobInstances.size());
+		assertEquals("100%", jobInstances.get(0).getJobName());
+		assertTrue(jdbcJobInstanceDao.getJobInstances("10%").isEmpty());
+		assertTrue(jdbcJobInstanceDao.getJobInstances("*0").isEmpty());
+	}
+
+	@Test
+	void testGetJobInstancesByNameWithBackslash() {
+		jdbcJobInstanceDao.createJobInstance("back\\slash", new JobParameters());
+		jdbcJobInstanceDao.createJobInstance("backXslash", new JobParameters());
+
+		List<JobInstance> jobInstances = jdbcJobInstanceDao.getJobInstances("back\\slash");
+
+		assertEquals(1, jobInstances.size());
+		assertEquals("back\\slash", jobInstances.get(0).getJobName());
+	}
+
 }
