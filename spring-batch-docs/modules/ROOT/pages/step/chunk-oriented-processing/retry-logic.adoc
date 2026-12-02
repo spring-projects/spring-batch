@@ -4,9 +4,11 @@
 In most cases, you want an exception to cause either a skip or a `Step` failure. However,
 not all exceptions are deterministic. If a `FlatFileParseException` is encountered while
 reading, it is always thrown for that record. Resetting the `ItemReader` does not help.
-However, for other exceptions (such as a `DeadlockLoserDataAccessException`, which
-indicates that the current process has attempted to update a record that another process
-holds a lock on), waiting and trying again might result in success.
+However, for other exceptions (such as a `ResourceAccessException`, which indicates that
+a remote call failed because of a network glitch), waiting and trying again might result
+in success. Before declaring an exception as retryable, check that the failed attempt
+leaves the chunk transaction usable and has no side effect, as explained in
+xref:step/chunk-oriented-processing/retry-logic.adoc#retryAndTransactions[Retry and Transactions].
 
 
 [tabs]
@@ -21,10 +23,10 @@ In Java, retry should be configured as follows:
 public Step step1(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
     // retry policy configuration
     int retryLimit = 3;
-    var retrybaleExceptions = Set.of(DeadlockLoserDataAccessException.class);
+    var retryableExceptions = Set.of(ResourceAccessException.class);
     RetryPolicy retryPolicy = RetryPolicy.builder()
         .maxRetries(retryLimit)
-        .includes(retrybaleExceptions)
+        .includes(retryableExceptions)
         .build();
 
 	return new StepBuilder("step1", jobRepository)
@@ -48,7 +50,7 @@ In XML, retry should be configured as follows:
       <chunk reader="itemReader" writer="itemWriter"
              commit-interval="2" retry-limit="3">
          <retryable-exception-classes>
-            <include class="org.springframework.dao.DeadlockLoserDataAccessException"/>
+            <include class="org.springframework.web.client.ResourceAccessException"/>
          </retryable-exception-classes>
       </chunk>
    </tasklet>
@@ -61,6 +63,66 @@ In XML, retry should be configured as follows:
 
 The `Step` allows a limit for the number of times an individual item can be retried and a
 list of exceptions that are "`retryable`".
+
+[[retryAndTransactions]]
+== Retry and Transactions
+
+A retry re-invokes the failed `ItemProcessor` or `ItemWriter` call *in place*, inside the
+same chunk transaction: the transaction is not rolled back between attempts. This has two
+consequences.
+
+First, a retry cannot recover from a failure that makes the chunk transaction unusable.
+If a failed attempt marks the transaction as rollback-only, or if the database aborts it,
+no later attempt can commit it, even if that attempt succeeds. Typical examples are a
+`JpaItemWriter` whose `flush()` fails (for instance with an `OptimisticLockException`),
+an exception that crosses a transactional boundary that joined the chunk transaction, and
+a deadlock or any other failed statement on a database that aborts the whole transaction
+on error, such as PostgreSQL. Declare such exceptions as
+xref:step/chunk-oriented-processing/configuring-skip.adoc#skippingWriteFailures[skippable]
+instead: the chunk transaction is rolled back and each item of the chunk is re-attempted
+in a new transaction. If such an exception is declared both retryable and skippable, a
+retry that cannot commit is handled as exhausted and the chunk is scanned in the same way,
+but declaring it only skippable avoids the futile in-place attempts and their back-off
+delays.
+
+Second, the side effects of a failed attempt are not undone before the next attempt. If
+the `ItemWriter` fails after writing part of the chunk (for instance, after some of its
+`INSERT` statements succeeded), a successful retry commits the effects of all attempts,
+which results in duplicate data. Declare an exception as retryable for an `ItemWriter`
+only if a failed attempt has no side effect in the chunk transaction (the attempt is
+all or nothing, or the writer is idempotent). Otherwise, declare it as skippable.
+
+In both cases, exceptions thrown while writing must not be swallowed (for instance, by
+catching them in the `ItemWriter`, or by a transactional boundary inside the writer), so
+that the step can roll back the chunk transaction and apply the retry and skip policies.
+A write that returns normally even though the chunk transaction was marked as
+rollback-only fails the step, so that the chunk is not reported as written.
+
+[NOTE]
+====
+A failed attempt does not pollute the chunk transaction if the work of the `ItemWriter`
+runs in a nested transaction (a savepoint), for instance a `TransactionTemplate` with the
+`PROPAGATION_NESTED` behavior and a `DataSourceTransactionManager`. The failed attempt is
+then rolled back to the savepoint, and a retry can recover. Nested transactions are not
+supported by all platforms (for instance, not with JPA/Hibernate or JTA).
+====
+
+[WARNING]
+====
+Do not run the work of the `ItemWriter` in a new transaction (`PROPAGATION_REQUIRES_NEW`)
+to make a retry recover. Such a transaction is committed independently of the chunk
+transaction: if the chunk transaction is rolled back afterwards, the items written by the
+`ItemWriter` remain committed, which breaks the atomicity of the chunk.
+====
+
+[NOTE]
+====
+Up to version 5.2, a failed write rolled the chunk transaction back, and the chunk was
+replayed in a new transaction until the retry was exhausted (a "stateful" retry). As of
+version 6.0, a retry is based on the core retry support of Spring Framework, which is
+stateless, and runs in place as described above. The deprecated
+`chunk(int, PlatformTransactionManager)` step builder method keeps the previous behavior.
+====
 
 [[retryLogicAndReaders]]
 == Retry and `ItemReader`
@@ -128,7 +190,7 @@ Here, a `read()` call that throws before returning has not moved `lastId`, so a 
 re-issues the exact same fetch and returns the exact same next item.
 
 This is also why retryable exceptions on read should be reserved for genuinely transient
-conditions (a dropped connection, a timeout, a deadlock), as described above. A
+conditions (a dropped connection, a timeout), as described above. A
 deterministic exception, such as one raised while parsing invalid input, is thrown for the
 same record every time: retrying it only spends the configured retry attempts before
 eventually failing (or being skipped, if a skip policy also applies) anyway. Route
