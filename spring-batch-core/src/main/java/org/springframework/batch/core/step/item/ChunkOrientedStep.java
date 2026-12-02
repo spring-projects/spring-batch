@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.micrometer.observation.Observation;
 import org.apache.commons.logging.Log;
@@ -1059,13 +1060,23 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 		chunkWriteEvent.begin();
 		try (var scope = observation.openScope()) {
 			this.compositeItemWriteListener.beforeWrite(chunk);
-			doWrite(chunk);
+			Throwable retriedFailure = doWrite(chunk);
 			// the write may return normally (eg because a retried write attempt no
 			// longer throws) even though a participant (eg a JPA transaction manager,
 			// after a resource-level failure like an OptimisticLockException) has
 			// independently marked the transaction rollback-only: the chunk must not be
 			// counted as written in that case
 			if (status.isRollbackOnly()) {
+				if (retriedFailure != null) {
+					// a write attempt failed and the retry went on in the same, now
+					// doomed, transaction: further attempts cannot commit. The retry is
+					// handled as exhausted, with the exception of the failed attempt as
+					// its cause, so that the skip policy and the scan of the chunk in
+					// new transactions can recover it
+					throw new RetryException(
+							"The retried chunk write completed without an exception, but the transaction is rollback-only",
+							retriedFailure);
+				}
 				throw new SilentlyRolledBackException(
 						"The chunk write completed without an exception, but the transaction is rollback-only");
 			}
@@ -1119,12 +1130,23 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 		}
 	}
 
-	private void doWrite(Chunk<O> chunk) throws Exception {
+	/*
+	 * Write the chunk. Returns the exception of the last failed attempt if the write
+	 * succeeded after a retry, or null if the first attempt succeeded.
+	 */
+	private @Nullable Throwable doWrite(Chunk<O> chunk) throws Exception {
 		if (this.faultTolerant) {
+			AtomicReference<Throwable> lastFailure = new AtomicReference<>();
 			Retryable<Void> retryableWrite = new Retryable<>() {
 				@Override
 				public Void execute() throws Throwable {
-					itemWriter.write(chunk);
+					try {
+						itemWriter.write(chunk);
+					}
+					catch (Throwable failure) {
+						lastFailure.set(failure);
+						throw failure;
+					}
 					return null;
 				}
 
@@ -1134,9 +1156,11 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 				}
 			};
 			this.retryTemplate.execute(retryableWrite);
+			return lastFailure.get();
 		}
 		else {
 			this.itemWriter.write(chunk);
+			return null;
 		}
 	}
 

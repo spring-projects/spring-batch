@@ -126,6 +126,35 @@ public class ChunkOrientedStepFaultToleranceJpaIntegrationTests {
 		Assertions.assertEquals("v1", persistedName);
 	}
 
+	/*
+	 * A retry that returns normally on an already doomed transaction is handled as an
+	 * exhausted retry: with a skip policy that accepts the exception, the chunk is
+	 * scanned in new transactions, where the item can be written.
+	 */
+	@Test
+	void testRetryThenSkipRecoversWhenInPlaceRetrySucceedsOnAnAlreadyDoomedTransaction() throws Exception {
+		// given
+		ApplicationContext context = new AnnotationConfigApplicationContext(
+				OptimisticLockingRetryAndSkipJobConfiguration.class);
+		JobOperator jobOperator = context.getBean(JobOperator.class);
+		Job job = context.getBean(Job.class);
+		JdbcTemplate jdbcTemplate = context.getBean(JdbcTemplate.class);
+		jdbcTemplate.update("insert into person_target (id, name, version) values (1, 'v1', 0)");
+
+		// when
+		JobExecution jobExecution = jobOperator.start(job, new JobParameters());
+
+		// then: the first attempt fails and dooms the transaction, the retry is
+		// abandoned and the item is written in a new transaction of the scan
+		StepExecution stepExecution = jobExecution.getStepExecutions().iterator().next();
+		Assertions.assertEquals(BatchStatus.COMPLETED, stepExecution.getStatus());
+		Assertions.assertEquals(1, stepExecution.getWriteCount());
+		Assertions.assertEquals(0, stepExecution.getSkipCount());
+		Assertions.assertEquals(1, stepExecution.getRollbackCount());
+		String persistedName = jdbcTemplate.queryForObject("select name from person_target where id = 1", String.class);
+		Assertions.assertEquals("v2", persistedName);
+	}
+
 	@Configuration
 	@EnableBatchProcessing
 	@EnableJdbcJobRepository
@@ -183,14 +212,32 @@ public class ChunkOrientedStepFaultToleranceJpaIntegrationTests {
 				// already doomed
 				entityManager.flush();
 			};
-			return new ChunkOrientedStepBuilder<Integer, Integer>(jobRepository, 10)
+			ChunkOrientedStepBuilder<Integer, Integer> builder = new ChunkOrientedStepBuilder<Integer, Integer>(
+					jobRepository, 10)
 				.reader(new ListItemReader<>(List.of(1)))
 				.writer(writer)
 				.transactionManager(transactionManager)
 				.faultTolerant()
 				.retry(OptimisticLockException.class)
-				.retryLimit(3)
-				.build();
+				.retryLimit(3);
+			if (skipOptimisticLockExceptions()) {
+				builder.skip(OptimisticLockException.class).skipLimit(10);
+			}
+			return builder.build();
+		}
+
+		protected boolean skipOptimisticLockExceptions() {
+			return false;
+		}
+
+	}
+
+	@Configuration
+	static class OptimisticLockingRetryAndSkipJobConfiguration extends OptimisticLockingJobConfiguration {
+
+		@Override
+		protected boolean skipOptimisticLockExceptions() {
+			return true;
 		}
 
 	}
