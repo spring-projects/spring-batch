@@ -16,6 +16,8 @@
 package org.springframework.batch.core.job.builder;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -23,6 +25,12 @@ import javax.sql.DataSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +50,10 @@ import org.springframework.batch.core.job.flow.Flow;
 import org.springframework.batch.core.job.flow.FlowExecutionStatus;
 import org.springframework.batch.core.job.flow.JobExecutionDecider;
 import org.springframework.batch.core.job.flow.support.SimpleFlow;
+import org.springframework.batch.core.job.flow.support.StateTransition;
+import org.springframework.batch.core.job.flow.support.state.EndState;
+import org.springframework.batch.core.job.flow.support.state.StepState;
+import org.springframework.batch.core.repository.support.ResourcelessJobRepository;
 import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.repository.support.JdbcJobRepositoryFactoryBean;
@@ -399,6 +411,142 @@ class FlowJobBuilderTests {
 
 		// then
 		assertEquals(ExitStatus.COMPLETED, jobExecution.getExitStatus());
+	}
+
+	@Test
+	void testDuplicateStepNamesAreWarnedOnceForAJobDeclaredAsABean() {
+		// given
+		CapturingAppender appender = new CapturingAppender();
+		appender.start();
+		Logger logger = LoggerContext.getContext(false).getLogger(AbstractJob.class.getName());
+		Level previousLevel = logger.getLevel();
+		logger.setLevel(Level.WARN);
+		logger.addAppender(appender);
+
+		// when
+		try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(
+				DuplicateStepNamesConfiguration.class)) {
+
+			// then
+			assertEquals(
+					List.of("Step name [step1] is used by more than one step in job [job]. "
+							+ "Step names should be unique within a job: restart relies on them."),
+					appender.warnings());
+		}
+		finally {
+			logger.removeAppender(appender);
+			logger.setLevel(previousLevel);
+			appender.stop();
+		}
+	}
+
+	@Configuration
+	static class DuplicateStepNamesConfiguration {
+
+		@Bean
+		public Job job() throws Exception {
+			SimpleFlow flow = new SimpleFlow("flow");
+			flow.setStateTransitions(List.of(
+					StateTransition.createStateTransition(new StepState("step0", new StepSupport("step1")), "step1"),
+					StateTransition.createStateTransition(new StepState("step1", new StepSupport("step1")), "end0"),
+					StateTransition.createEndStateTransition(new EndState(FlowExecutionStatus.COMPLETED, "end0"))));
+			flow.afterPropertiesSet();
+			// build() initializes the job, then the container initializes the bean again
+			return new JobBuilder("job", new ResourcelessJobRepository()).start(flow).end().build();
+		}
+
+	}
+
+	/** Collects the events logged by {@link AbstractJob}. */
+	static class CapturingAppender extends AbstractAppender {
+
+		private final List<LogEvent> events = new CopyOnWriteArrayList<>();
+
+		CapturingAppender() {
+			super("capturing", null, null, true, Property.EMPTY_ARRAY);
+		}
+
+		@Override
+		public void append(LogEvent event) {
+			this.events.add(event.toImmutable());
+		}
+
+		List<String> warnings() {
+			return this.events.stream()
+				.filter(event -> event.getLevel() == Level.WARN)
+				.map(event -> event.getMessage().getFormattedMessage())
+				.toList();
+		}
+
+	}
+
+	@Test
+	void testBuildWithJobScopedStepBoundToJobExecutionContext() throws Exception {
+		// given
+		ApplicationContext context = new AnnotationConfigApplicationContext(
+				JobScopedStepBoundToJobExecutionContextConfiguration.class);
+		JobOperator jobOperator = context.getBean(JobOperator.class);
+		Job job = context.getBean(Job.class);
+
+		// when
+		JobExecution jobExecution = jobOperator.start(job, new JobParameters());
+
+		// then
+		assertEquals(ExitStatus.COMPLETED, jobExecution.getExitStatus());
+		assertEquals("hello", jobExecution.getExecutionContext().getString("seen"));
+	}
+
+	@EnableBatchProcessing
+	@Configuration
+	@EnableJdbcJobRepository
+	static class JobScopedStepBoundToJobExecutionContextConfiguration {
+
+		@Bean
+		public Step producer(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+			return new StepBuilder("producer", jobRepository).tasklet((contribution, chunkContext) -> {
+				chunkContext.getStepContext()
+					.getStepExecution()
+					.getJobExecution()
+					.getExecutionContext()
+					.putString("value", "hello");
+				return RepeatStatus.FINISHED;
+			}, transactionManager).build();
+		}
+
+		@Bean
+		@JobScope
+		public Step consumer(JobRepository jobRepository, PlatformTransactionManager transactionManager,
+				@Value("#{jobExecutionContext['value']}") @Nullable String value) {
+			return new StepBuilder("consumer", jobRepository).tasklet((contribution, chunkContext) -> {
+				chunkContext.getStepContext()
+					.getStepExecution()
+					.getJobExecution()
+					.getExecutionContext()
+					.putString("seen", String.valueOf(value));
+				return RepeatStatus.FINISHED;
+			}, transactionManager).build();
+		}
+
+		@Bean
+		public Job job(JobRepository jobRepository, PlatformTransactionManager transactionManager) {
+			Step producer = producer(jobRepository, transactionManager);
+			Step consumer = consumer(jobRepository, transactionManager, null);
+			return new JobBuilder("job", jobRepository).flow(producer).next(consumer).build().build();
+		}
+
+		@Bean
+		public DataSource dataSource() {
+			return new EmbeddedDatabaseBuilder().addScript("/org/springframework/batch/core/schema-drop-hsqldb.sql")
+				.addScript("/org/springframework/batch/core/schema-hsqldb.sql")
+				.generateUniqueName(true)
+				.build();
+		}
+
+		@Bean
+		public JdbcTransactionManager transactionManager(DataSource dataSource) {
+			return new JdbcTransactionManager(dataSource);
+		}
+
 	}
 
 	@EnableBatchProcessing

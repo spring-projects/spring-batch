@@ -15,10 +15,12 @@
  */
 package org.springframework.batch.core.job.flow;
 
+import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.batch.core.job.Job;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.aop.scope.ScopedObject;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobExecutionException;
 import org.springframework.batch.core.step.ListableStepLocator;
@@ -33,7 +36,6 @@ import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.job.AbstractJob;
 import org.springframework.batch.core.job.SimpleStepHandler;
 import org.springframework.batch.core.step.StepHolder;
-import org.springframework.batch.core.step.StepLocator;
 
 /**
  * Implementation of the {@link Job} interface that allows for complex flows of steps,
@@ -72,26 +74,18 @@ public class FlowJob extends AbstractJob {
 		super(name);
 	}
 
-	private void warnOnDuplicateStepNames() {
+	/**
+	 * Check the step names of the flow for duplicates, unless the flow has scoped steps.
+	 * @see AbstractJob#afterPropertiesSet()
+	 */
+	@Override
+	public void afterPropertiesSet() throws Exception {
+		super.afterPropertiesSet();
+		// the job builders call this method, and so does the container for a job bean
 		if (!this.duplicateStepNamesChecked) {
 			this.duplicateStepNamesChecked = true;
-			for (String name : findDuplicateStepNames()) {
-				logger.warn("Step name [" + name + "] is used by more than one step in job [" + getName()
-						+ "]. Step names should be unique within a job: restart relies on them.");
-			}
+			DuplicateStepNamesChecker.check(getName(), this.flow);
 		}
-	}
-
-	/**
-	 * Find the names shared by distinct steps of the flow (including nested flows). The
-	 * same step instance used several times in the flow is not considered a duplicate.
-	 * @return the duplicate step names, empty if all step names are unique
-	 * @since 6.1
-	 */
-	Set<String> findDuplicateStepNames() {
-		Set<String> duplicates = new LinkedHashSet<>();
-		findSteps(this.flow, new HashMap<>(), duplicates);
-		return duplicates;
 	}
 
 	/**
@@ -117,36 +111,26 @@ public class FlowJob extends AbstractJob {
 	 * Initialize the step names
 	 */
 	private void init() {
-		findSteps(flow, stepMap, new HashSet<>());
+		findSteps(flow, stepMap);
 		initialized = true;
 	}
 
-	private void findSteps(Flow flow, Map<String, Step> map, Set<String> duplicates) {
-
+	private void findSteps(Flow flow, Map<String, Step> map) {
 		for (State state : flow.getStates()) {
 			if (state instanceof ListableStepLocator locator) {
 				for (String name : locator.getStepNames()) {
-					register(map, name, locator.getStep(name), duplicates);
+					map.put(name, locator.getStep(name));
 				}
 			}
 			else if (state instanceof StepHolder stepHolder) {
 				Step step = stepHolder.getStep();
-				register(map, step.getName(), step, duplicates);
+				map.put(step.getName(), step);
 			}
 			else if (state instanceof FlowHolder flowHolder) {
 				for (Flow subflow : flowHolder.getFlows()) {
-					findSteps(subflow, map, duplicates);
+					findSteps(subflow, map);
 				}
 			}
-		}
-
-	}
-
-	private void register(Map<String, Step> map, String name, Step step, Set<String> duplicates) {
-		Step previous = map.put(name, step);
-		// the same step instance can legitimately appear several times in a flow
-		if (previous != null && previous != step) {
-			duplicates.add(name);
 		}
 	}
 
@@ -166,9 +150,6 @@ public class FlowJob extends AbstractJob {
 	 */
 	@Override
 	protected void doExecute(JobExecution execution) throws JobExecutionException {
-		// done at execution time, as the names of job/step scoped steps can only be
-		// resolved once the scope is active
-		warnOnDuplicateStepNames();
 		try {
 			JobFlowExecutor executor = new JobFlowExecutor(getJobRepository(),
 					new SimpleStepHandler(getJobRepository()), execution);
@@ -180,6 +161,81 @@ public class FlowJob extends AbstractJob {
 			}
 			throw new JobExecutionException("Flow execution ended unexpectedly", e);
 		}
+	}
+
+	/**
+	 * Warns about distinct steps sharing the same name in a flow (including nested
+	 * flows), as restart relies on step names. The check is skipped when the flow has
+	 * scoped steps: getting their name would create them before the flow reaches them,
+	 * before the attributes bound late to them are available.
+	 */
+	static final class DuplicateStepNamesChecker {
+
+		static void check(String jobName, Flow flow) {
+			// the check only produces a warning and must not fail the creation of the job
+			try {
+				if (hasScopedSteps(flow)) {
+					logger.debug("Step names of job [" + jobName
+							+ "] are not checked for duplicates, as the job has scoped steps."
+							+ " Make sure steps have unique names, as restart relies on them.");
+					return;
+				}
+				for (String name : findDuplicateStepNames(flow)) {
+					logger.warn("Step name [" + name + "] is used by more than one step in job [" + jobName
+							+ "]. Step names should be unique within a job: restart relies on them.");
+				}
+			}
+			catch (RuntimeException e) {
+				logger.debug("Could not check the step names of job [" + jobName + "] for duplicates", e);
+			}
+		}
+
+		/**
+		 * Find the names shared by distinct steps of the flow (including nested flows).
+		 * The same step instance used several times in the flow is not considered a
+		 * duplicate.
+		 * @param flow the flow to check
+		 * @return the duplicate step names, empty if all step names are unique
+		 */
+		static Set<String> findDuplicateStepNames(Flow flow) {
+			Map<String, Step> steps = new HashMap<>();
+			Set<String> duplicates = new LinkedHashSet<>();
+			Deque<Flow> flows = new ArrayDeque<>(List.of(flow));
+			while (!flows.isEmpty()) {
+				for (State state : flows.pop().getStates()) {
+					if (state instanceof ListableStepLocator locator) {
+						for (String name : locator.getStepNames()) {
+							Step step = locator.getStep(name);
+							Step previous = steps.put(name, step);
+							// the same step can appear several times
+							if (previous != null && previous != step) {
+								duplicates.add(name);
+							}
+						}
+					}
+					else if (state instanceof FlowHolder flowHolder) {
+						flows.addAll(flowHolder.getFlows());
+					}
+				}
+			}
+			return duplicates;
+		}
+
+		private static boolean hasScopedSteps(Flow flow) {
+			Deque<Flow> flows = new ArrayDeque<>(List.of(flow));
+			while (!flows.isEmpty()) {
+				for (State state : flows.pop().getStates()) {
+					if (state instanceof StepHolder stepHolder && stepHolder.getStep() instanceof ScopedObject) {
+						return true;
+					}
+					if (state instanceof FlowHolder flowHolder) {
+						flows.addAll(flowHolder.getFlows());
+					}
+				}
+			}
+			return false;
+		}
+
 	}
 
 }
