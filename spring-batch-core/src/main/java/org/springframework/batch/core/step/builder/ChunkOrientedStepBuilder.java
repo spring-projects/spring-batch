@@ -420,6 +420,14 @@ public class ChunkOrientedStepBuilder<I, O> extends StepBuilderHelper<ChunkOrien
 	 * Set the asynchronous task executor to be used for processing items concurrently.
 	 * This allows for concurrent processing of items, improving performance and
 	 * throughput. If not set, the step will process items sequentially.
+	 * <p>
+	 * For each chunk, items are read and written in the thread that executes the step,
+	 * and one task per item is submitted to the task executor to process it. The step
+	 * does not limit the number of concurrent tasks itself: the concurrency of the step
+	 * is bounded only by the task executor, that is, by its pool sizes, its queue
+	 * capacity and its rejection policy. For example, with a
+	 * {@code ThreadPoolTaskExecutor}, a queue capacity of at least the chunk size ensures
+	 * that no task is rejected.
 	 * @param asyncTaskExecutor the asynchronous task executor to use
 	 * @return this for fluent chaining
 	 */

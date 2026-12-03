@@ -82,7 +82,8 @@ implements the `TaskExecutor` interface.
 https://docs.spring.io/spring/docs/current/javadoc-api/org/springframework/core/task/TaskExecutor.html[`TaskExecutor`]
 is a standard Spring interface, so consult the Spring User Guide for details of available
 implementations. The simplest multi-threaded `TaskExecutor` is a
-`SimpleAsyncTaskExecutor`.
+`SimpleAsyncTaskExecutor`. Note that, by default, it does not limit the number of
+concurrent threads, as explained in <<multithreadedStepConcurrency>>.
 
 The result of the preceding configuration is that the `Step` will use multiple threads from
 the task executor to process items concurrently. Therefore, the `ItemProcessor` will be
@@ -107,6 +108,58 @@ the case, consider using a different concurrency technique, such as local chunki
 Note also that there may be limits placed on concurrency by any pooled resources used in
 your step, such as a `DataSource`. Be sure to make the pool in those resources at least
 as large as the desired number of concurrent threads in the step.
+
+[[multithreadedStepConcurrency]]
+=== Bounding the Concurrency of a Multi-threaded Step
+
+For each chunk, the step reads the items in the thread that executes the step and submits
+one task per item to the task executor to process it, so at most as many tasks as the
+chunk size are submitted for a chunk. The step then waits for all of these tasks to
+complete before writing the chunk. The step does not limit the number of concurrent tasks
+itself: the `throttleLimit` setting of previous versions was deprecated in v5.0 in favor
+of configuring the task executor. The number of items processed at the same time is
+therefore bounded only by the task executor, that is, by its pool sizes, its queue
+capacity and its rejection policy:
+
+* A `SimpleAsyncTaskExecutor` starts a new thread for each task and does not limit the
+number of concurrent threads by default, so all the items of a chunk can be processed at
+the same time. With `setConcurrencyLimit(n)`, at most `n` items are processed at the same
+time, and the thread that executes the step waits for a free slot before submitting the
+next item. Note that this executor does not reuse threads: the limit bounds how many
+threads run at the same time, not how many are created, which is one per item.
+* A `ThreadPoolTaskExecutor` runs tasks in up to `corePoolSize` threads and puts the other
+tasks in its queue. It starts threads beyond the core pool size (up to `maxPoolSize`)
+only when the queue is full, and it rejects a task when both the queue and the pool are
+full. To limit the step to `n` concurrent threads without rejecting any task, use an
+executor dedicated to the step, with a core pool size of `n` and a queue capacity of at
+least the chunk size.
+* A rejected task is handled by the rejection policy of the executor. With the default
+policy (`AbortPolicy`), the executor throws a `TaskRejectedException` and the step fails.
+With `CallerRunsPolicy`, the rejected task runs in the thread that submitted it, that is,
+the thread that executes the step. This thread then processes items in addition to the
+threads of the pool, so the step processes one more item at the same time than the pool
+size allows.
+
+The following example limits the step to four concurrent threads and never rejects a task,
+since the queue can hold all the tasks of a chunk:
+
+[source, java]
+----
+@Bean
+public ThreadPoolTaskExecutor taskExecutor() {
+    ThreadPoolTaskExecutor taskExecutor = new ThreadPoolTaskExecutor();
+    taskExecutor.setCorePoolSize(4);
+    taskExecutor.setMaxPoolSize(4);
+    taskExecutor.setQueueCapacity(10); // at least the chunk size
+    taskExecutor.setThreadNamePrefix("spring_batch");
+    return taskExecutor;
+}
+----
+
+Since the step submits one task per item, a pooled executor is usually preferable for
+steps that process a large number of items, as it reuses its threads. As always, measure
+the performance of your job with a realistic workload to choose the configuration that
+best fits your needs.
 
 [[scalabilityParallelSteps]]
 == Parallel Steps

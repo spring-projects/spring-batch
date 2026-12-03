@@ -326,6 +326,12 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 
 	/**
 	 * Set the {@link AsyncTaskExecutor} to use for processing items asynchronously.
+	 * <p>
+	 * One task per item of the chunk is submitted to the task executor, while items are
+	 * read and written in the thread that executes the step. The step does not limit the
+	 * number of concurrent tasks itself: the concurrency of the step is bounded only by
+	 * the task executor, that is, by its pool sizes, its queue capacity and its rejection
+	 * policy.
 	 * @param asyncTaskExecutor the asynchronous task executor to set
 	 */
 	public void setTaskExecutor(AsyncTaskExecutor asyncTaskExecutor) {
