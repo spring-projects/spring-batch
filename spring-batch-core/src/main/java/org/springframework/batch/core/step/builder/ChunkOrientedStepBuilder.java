@@ -360,7 +360,8 @@ public class ChunkOrientedStepBuilder<I, O> extends StepBuilderHelper<ChunkOrien
 	 * via {@link #retry(Class[])}, the default is to retry all {@link Exception} types
 	 * but not {@link Error} types (e.g., OutOfMemoryError, StackOverflowError). This
 	 * ensures that fatal JVM errors fail immediately rather than being retried.
-	 * @param retryLimit the maximum number of retry attempts
+	 * @param retryLimit the maximum number of retries after the first attempt (a limit of
+	 * {@code n} allows up to {@code n + 1} attempts)
 	 * @return this for fluent chaining
 	 * @since 6.0
 	 */
