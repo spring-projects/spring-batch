@@ -61,8 +61,19 @@ In XML, retry should be configured as follows:
 
 
 
-The `Step` allows a limit for the number of times an individual item can be retried and a
-list of exceptions that are "`retryable`".
+The `Step` allows a limit for the number of retries and a list of exceptions that are
+"`retryable`". The retry limit (`retryLimit` on the step builder, or `maxRetries` of the
+retry policy) is the number of retries after the first attempt: with a limit of 3, a
+failing call is attempted up to four times. The limit applies to each retried call of the
+`ItemReader`, the `ItemProcessor` or the `ItemWriter`. Since the reader and the processor
+are called for each item, the limit is per item for reading and processing. The writer,
+however, is called with the whole chunk, so the items of a chunk share the same limit when
+writing. The limit starts again for each chunk.
+
+NOTE: With XML configuration (and with the deprecated
+`StepBuilder#chunk(int, PlatformTransactionManager)` method), the `retry-limit` (or
+`retryLimit`) is the total number of attempts, including the first one, as in Spring Batch
+5.x: with a limit of 3, a failing call is attempted up to three times.
 
 [[retryAndTransactions]]
 == Retry and Transactions
