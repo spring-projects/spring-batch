@@ -213,6 +213,15 @@ public void afterJob(JobExecution jobExecution){
 }
 ----
 
+NOTE: When `afterJob` is called, the status and the end time of the job execution have
+already been saved in the job repository, so an external observer (for example, a scheduler
+that queries the job repository) sees the final status of the job while `afterJob` is
+running. The `afterJob` callback is an extension point called after the job has finished,
+not a part of the job: it should query the status of the job, not change it. It can,
+however, set a custom exit status, which is saved after the callback returns. If the final
+status of the job depends on some processing (for example, the transfer of a report that
+must fail the job if it fails), do that processing in a last step of the job instead.
+
 The annotations corresponding to this interface are:
 
 * `@BeforeJob`
