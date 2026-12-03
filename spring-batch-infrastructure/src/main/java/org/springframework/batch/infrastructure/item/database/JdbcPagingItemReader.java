@@ -317,66 +317,32 @@ public class JdbcPagingItemReader<T> extends AbstractPagingItemReader<T> impleme
 	}
 
 	/**
-	 * The result set column label of a sort key, and whether the sort key named that
-	 * column with an ANSI double-quoted identifier.
-	 *
-	 * @param label the column label, with identifier quoting removed
-	 * @param quoted whether the last identifier of the sort key was quoted
-	 * @param plain whether the sort key is the column label itself, without quoting or a
-	 * qualifier
-	 */
-	record SortKeyLabel(String label, boolean quoted, boolean plain) {
-	}
-
-	/**
-	 * Return the column label of the last identifier in the given sort key, dropping
-	 * identifier quoting. For example both {@code "A"} and {@code t."A"} yield the label
-	 * {@code A}, the first as a quoted key. Leading and trailing spaces on the sort key
-	 * are ignored, while spaces inside a quoted identifier are preserved. Only ANSI
-	 * double quotes ({@code "}) delimit an identifier: identifiers quoted with backticks
-	 * or brackets are out of scope, because those databases may still compare them case
-	 * insensitively.
+	 * Return the last identifier of the given sort key: the part after the last dot that
+	 * is not inside double quotes, with leading and trailing spaces removed. For example,
+	 * both {@code "A"} and {@code t."A"} yield {@code "A"}, and {@code t.id} yields
+	 * {@code id}. Only ANSI double quotes ({@code "}) delimit an identifier: identifiers
+	 * quoted with backticks or brackets are out of scope, because those databases may
+	 * still compare them case insensitively.
 	 * @param key the configured sort key
-	 * @return the column label of the sort key
+	 * @return the last identifier of the sort key, quotes included
 	 */
-	static SortKeyLabel getSortKeyLabel(String key) {
-		String trimmedKey = key.trim();
-		StringBuilder label = new StringBuilder();
-		boolean inQuotedIdentifier = false;
-		boolean quoted = false;
-		for (int i = 0; i < trimmedKey.length(); i++) {
-			char c = trimmedKey.charAt(i);
+	static String lastIdentifier(String key) {
+		boolean inQuotes = false;
+		int start = 0;
+		for (int i = 0; i < key.length(); i++) {
+			char c = key.charAt(i);
 			if (c == '"') {
-				if (inQuotedIdentifier && i + 1 < trimmedKey.length() && trimmedKey.charAt(i + 1) == '"') {
-					// Escaped double quote inside a delimited identifier
-					label.append('"');
-					i++;
-				}
-				else {
-					inQuotedIdentifier = !inQuotedIdentifier;
-					if (inQuotedIdentifier) {
-						quoted = true;
-					}
-				}
+				// an escaped double quote ("") toggles twice
+				inQuotes = !inQuotes;
 			}
-			else if (c == '.' && !inQuotedIdentifier) {
-				// Start a new identifier segment
-				label.setLength(0);
-				quoted = false;
-			}
-			else {
-				label.append(c);
+			else if (c == '.' && !inQuotes) {
+				start = i + 1;
 			}
 		}
-		String labelString = label.toString();
-		return new SortKeyLabel(labelString, quoted, labelString.equals(trimmedKey));
+		return key.substring(start).trim();
 	}
 
 	private class PagingRowMapper implements RowMapper<T> {
-
-		private static final int NOT_FOUND = -1;
-
-		private static final int AMBIGUOUS = -2;
 
 		private final Map<String, Integer> sortKeyColumns = new LinkedHashMap<>();
 
@@ -405,8 +371,11 @@ public class JdbcPagingItemReader<T> extends AbstractPagingItemReader<T> impleme
 				return rs.findColumn(key);
 			}
 			catch (SQLException original) {
-				SortKeyLabel sortKeyLabel = getSortKeyLabel(key);
-				if (sortKeyLabel.plain()) {
+				String identifier = lastIdentifier(key);
+				boolean quoted = identifier.length() > 1 && identifier.startsWith("\"") && identifier.endsWith("\"");
+				String label = quoted ? identifier.substring(1, identifier.length() - 1).replace("\"\"", "\"")
+						: identifier;
+				if (label.equals(key.trim())) {
 					// A plain label needs no metadata scan: findColumn already looked
 					// up exactly this label.
 					throw original;
@@ -418,7 +387,7 @@ public class JdbcPagingItemReader<T> extends AbstractPagingItemReader<T> impleme
 				// in case. The single pass matters: an exact match tried first would
 				// let an unquoted key such as p.id bind to a quoted "id" column while
 				// the unquoted id column is also in the result set.
-				int column = findColumnIndex(rs, sortKeyLabel.label(), !sortKeyLabel.quoted());
+				int column = findColumnIndex(rs, label, !quoted);
 				if (column < 0) {
 					throw original;
 				}
@@ -428,19 +397,18 @@ public class JdbcPagingItemReader<T> extends AbstractPagingItemReader<T> impleme
 
 		/**
 		 * Return the index of the only column whose label matches the given label.
-		 * @return the column index, {@code NOT_FOUND} if no label matches, or
-		 * {@code AMBIGUOUS} if more than one label matches
+		 * @return the column index, or -1 if no label or more than one label matches
 		 */
 		private int findColumnIndex(ResultSet rs, String label, boolean ignoreCase) throws SQLException {
 			ResultSetMetaData metadata = rs.getMetaData();
-			int match = NOT_FOUND;
+			int match = -1;
 			for (int i = 1; i <= metadata.getColumnCount(); i++) {
 				String columnLabel = JdbcUtils.lookupColumnName(metadata, i);
 				boolean matches = ignoreCase ? label.equalsIgnoreCase(columnLabel) : label.equals(columnLabel);
 				if (matches) {
-					if (match != NOT_FOUND) {
+					if (match != -1) {
 						// Do not silently choose between duplicate output labels.
-						return AMBIGUOUS;
+						return -1;
 					}
 					match = i;
 				}

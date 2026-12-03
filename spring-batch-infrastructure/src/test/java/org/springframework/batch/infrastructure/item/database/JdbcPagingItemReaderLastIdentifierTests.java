@@ -17,65 +17,73 @@ package org.springframework.batch.infrastructure.item.database;
 
 import org.junit.jupiter.api.Test;
 
-import org.springframework.batch.infrastructure.item.database.JdbcPagingItemReader.SortKeyLabel;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Unit tests for the resolution of a sort key to a result set column label, covering the
- * cases that a database round trip cannot easily reach.
+ * Unit tests for the extraction of the last identifier of a sort key, covering the cases
+ * that a database round trip cannot easily reach.
  *
  * @author Jinhui Kim
  */
-class JdbcPagingItemReaderSortKeyLabelTests {
+class JdbcPagingItemReaderLastIdentifierTests {
 
 	@Test
 	void unquotedQualifiedKey() {
-		assertSortKeyLabel("p.id", new SortKeyLabel("id", false, false));
+		assertLastIdentifier("p.id", "id");
 	}
 
 	@Test
 	void plainKey() {
-		assertSortKeyLabel("id", new SortKeyLabel("id", false, true));
+		assertLastIdentifier("id", "id");
 	}
 
 	@Test
 	void plainKeyWithOuterSpaces() {
-		assertSortKeyLabel("  id  ", new SortKeyLabel("id", false, true));
+		assertLastIdentifier("  id  ", "id");
 	}
 
 	@Test
 	void quotedKeyWithOuterSpaces() {
-		assertSortKeyLabel("  \"A\"  ", new SortKeyLabel("A", true, false));
+		assertLastIdentifier("  \"A\"  ", "\"A\"");
 	}
 
 	@Test
 	void quotedKeyContainingDot() {
-		assertSortKeyLabel("\"a.b\"", new SortKeyLabel("a.b", true, false));
+		assertLastIdentifier("\"a.b\"", "\"a.b\"");
 	}
 
 	@Test
 	void quotedKeyContainingEscapedQuote() {
-		assertSortKeyLabel("\"A\"\"B\"", new SortKeyLabel("A\"B", true, false));
+		assertLastIdentifier("\"A\"\"B\"", "\"A\"\"B\"");
 	}
 
 	@Test
 	void quotedQualifierWithUnquotedColumn() {
-		assertSortKeyLabel("\"t\".id", new SortKeyLabel("id", false, false));
+		assertLastIdentifier("\"t\".id", "id");
 	}
 
 	@Test
 	void fullyQuotedQualifiedKey() {
-		assertSortKeyLabel("\"t\".\"A\"", new SortKeyLabel("A", true, false));
+		assertLastIdentifier("\"t\".\"A\"", "\"A\"");
+	}
+
+	@Test
+	void quotedQualifierContainingDot() {
+		assertLastIdentifier("\"a.b\".\"A\"", "\"A\"");
+	}
+
+	@Test
+	void spaceAfterQualifier() {
+		assertLastIdentifier("p. \"A\"", "\"A\"");
 	}
 
 	@Test
 	void quotedKeyContainingSpaces() {
-		assertSortKeyLabel("\" A \"", new SortKeyLabel(" A ", true, false));
+		assertLastIdentifier("\" A \"", "\" A \"");
 	}
 
-	private void assertSortKeyLabel(String key, SortKeyLabel expected) {
-		assertEquals(expected, JdbcPagingItemReader.getSortKeyLabel(key));
+	private void assertLastIdentifier(String key, String expected) {
+		assertEquals(expected, JdbcPagingItemReader.lastIdentifier(key));
 	}
 
 }
