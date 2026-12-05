@@ -161,6 +161,15 @@ public class PartitionStep extends AbstractStep {
 	private Collection<StepExecution> withCompletedPartitions(StepExecution managerStepExecution,
 			Collection<StepExecution> executions) {
 
+		JobInstance jobInstance = managerStepExecution.getJobExecution().getJobInstance();
+		// partitions can only have completed in a previous run if the manager step ran
+		// before (the current execution is already counted), so a cheap count avoids
+		// loading the whole job instance history, with every step execution context, on
+		// the first run
+		if (getJobRepository().countStepExecutions(jobInstance, managerStepExecution.getStepName()) <= 1) {
+			return executions;
+		}
+
 		String partitionNamePrefix = stepExecutionSplitter.getStepName() + StepExecutionSplitter.STEP_NAME_SEPARATOR;
 		Set<String> handledPartitions = new HashSet<>();
 		for (StepExecution execution : executions) {
@@ -170,7 +179,6 @@ public class PartitionStep extends AbstractStep {
 		// keep the latest completed execution of each partition that has not been
 		// re-executed in the current run
 		Map<String, StepExecution> completedPartitions = new HashMap<>();
-		JobInstance jobInstance = managerStepExecution.getJobExecution().getJobInstance();
 		for (JobExecution jobExecution : getJobRepository().getJobExecutions(jobInstance)) {
 			for (StepExecution candidate : jobExecution.getStepExecutions()) {
 				String partitionName = candidate.getStepName();
