@@ -21,11 +21,14 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParameters;
@@ -153,6 +156,28 @@ public class JdbcJobExecutionDaoTests {
 		Assertions.assertEquals(stringParameter, parameters.getString("string"));
 		Assertions.assertEquals(longParameter, parameters.getLong("long"));
 		Assertions.assertEquals(doubleParameter, parameters.getDouble("double"));
+	}
+
+	@Test
+	void testFindRunningJobExecutions() {
+		// given one execution per status for the requested job
+		JobParameters jobParameters = new JobParameters();
+		JobInstance jobInstance = jdbcJobInstanceDao.createJobInstance("job", jobParameters);
+		for (BatchStatus status : BatchStatus.values()) {
+			JobExecution jobExecution = jdbcJobExecutionDao.createJobExecution(jobInstance, jobParameters);
+			jobExecution.setStatus(status);
+			jdbcJobExecutionDao.updateJobExecution(jobExecution);
+		}
+		JobInstance otherJobInstance = jdbcJobInstanceDao.createJobInstance("other-job", jobParameters);
+		jdbcJobExecutionDao.createJobExecution(otherJobInstance, jobParameters);
+
+		// when
+		Set<JobExecution> runningExecutions = jdbcJobExecutionDao.findRunningJobExecutions("job");
+
+		// then STARTING, STARTED and STOPPING are running, and only for the requested job
+		Assertions.assertEquals(3, runningExecutions.size());
+		Assertions.assertEquals(Set.of(BatchStatus.STARTING, BatchStatus.STARTED, BatchStatus.STOPPING),
+				runningExecutions.stream().map(JobExecution::getStatus).collect(Collectors.toSet()));
 	}
 
 	@Test

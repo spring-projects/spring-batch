@@ -393,10 +393,6 @@ public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implement
 
 	@Override
 	public long countRunningStepExecutions(Collection<Long> stepExecutionIds) {
-		List<String> runningStatuses = Arrays.stream(BatchStatus.values())
-			.filter(BatchStatus::isRunning)
-			.map(BatchStatus::name)
-			.toList();
 		long count = 0;
 		Iterator<Long> ids = stepExecutionIds.iterator();
 		while (ids.hasNext()) {
@@ -406,7 +402,7 @@ public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implement
 			}
 			count += getJdbcClient().sql(getQuery(COUNT_STEP_EXECUTIONS_BY_IDS_AND_STATUSES))
 				.param("stepExecutionIds", chunk)
-				.param("statuses", runningStatuses)
+				.param("statuses", RUNNING_STATUS_NAMES)
 				.query(Long.class)
 				.single();
 		}

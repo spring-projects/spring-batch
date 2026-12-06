@@ -17,9 +17,11 @@
 package org.springframework.batch.core.repository.dao;
 
 import java.sql.Types;
+import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.converter.ConversionServiceFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.core.convert.support.ConfigurableConversionService;
@@ -61,6 +63,15 @@ public abstract class AbstractJdbcBatchMetadataDao implements InitializingBean {
 	public static final int DEFAULT_EXIT_MESSAGE_LENGTH = 2500;
 
 	public static final int DEFAULT_SHORT_CONTEXT_LENGTH = 2500;
+
+	/**
+	 * The names of the {@link BatchStatus#runningStatuses() running statuses}, as they
+	 * are stored in the metadata tables.
+	 */
+	protected static final List<String> RUNNING_STATUS_NAMES = BatchStatus.runningStatuses()
+		.stream()
+		.map(BatchStatus::name)
+		.toList();
 
 	private String tablePrefix = DEFAULT_TABLE_PREFIX;
 

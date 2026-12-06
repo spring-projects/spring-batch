@@ -104,7 +104,7 @@ public class JdbcJobExecutionDao extends AbstractJdbcBatchMetadataDao implements
 	private static final String GET_RUNNING_EXECUTION_FOR_INSTANCE = """
 			SELECT E.JOB_EXECUTION_ID
 			FROM %PREFIX%JOB_EXECUTION E, %PREFIX%JOB_INSTANCE I
-			WHERE E.JOB_INSTANCE_ID = I.JOB_INSTANCE_ID AND I.JOB_NAME = :jobName AND E.STATUS IN ('STARTING', 'STARTED', 'STOPPING')
+			WHERE E.JOB_INSTANCE_ID = I.JOB_INSTANCE_ID AND I.JOB_NAME = :jobName AND E.STATUS IN (:statuses)
 			""";
 
 	private static final String FIND_PARAMS_FROM_ID = """
@@ -340,6 +340,7 @@ public class JdbcJobExecutionDao extends AbstractJdbcBatchMetadataDao implements
 	public Set<JobExecution> findRunningJobExecutions(String jobName) {
 		return getJdbcClient().sql(getQuery(GET_RUNNING_EXECUTION_FOR_INSTANCE))
 			.param("jobName", jobName)
+			.param("statuses", RUNNING_STATUS_NAMES)
 			.query(Long.class)
 			.list()
 			.stream()

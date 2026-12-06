@@ -16,6 +16,8 @@
 
 package org.springframework.batch.core;
 
+import java.util.List;
+
 /**
  * Enumeration representing the status of an execution.
  *
@@ -72,6 +74,21 @@ public enum BatchStatus {
 	UNKNOWN;
 
 	/**
+	 * The statuses that indicate that an execution is in progress.
+	 */
+	private static final List<BatchStatus> RUNNING_STATUSES = List.of(STARTING, STARTED, STOPPING);
+
+	/**
+	 * Return the statuses that indicate that an execution is in progress.
+	 * @return an unmodifiable list of the statuses for which {@link #isRunning()} returns
+	 * {@code true}, in declaration order
+	 * @since 6.1.1
+	 */
+	public static List<BatchStatus> runningStatuses() {
+		return RUNNING_STATUSES;
+	}
+
+	/**
 	 * Convenience method to return the higher value status of the statuses passed to the
 	 * method.
 	 * @param status1 The first status to check.
@@ -87,7 +104,7 @@ public enum BatchStatus {
 	 * @return true if the status is STARTING, STARTED, STOPPING
 	 */
 	public boolean isRunning() {
-		return this == STARTING || this == STARTED || this == STOPPING;
+		return RUNNING_STATUSES.contains(this);
 	}
 
 	/**
