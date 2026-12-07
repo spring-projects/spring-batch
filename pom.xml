@@ -141,6 +141,7 @@
 		<maven-failsafe-plugin.version>3.6.0</maven-failsafe-plugin.version>
 		<maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
 		<maven-source-plugin.version>3.4.0</maven-source-plugin.version>
+		<maven-antrun-plugin.version>3.1.0</maven-antrun-plugin.version>
 		<flatten-maven-plugin.version>1.8.0</flatten-maven-plugin.version>
 		<maven-deploy-plugin.version>3.2.0</maven-deploy-plugin.version>
 		<maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
@@ -183,6 +184,20 @@
 	</dependencyManagement>
 
 	<build>
+		<!-- LICENSE and NOTICE go to META-INF of the binary and sources jars (see also the antrun plugin below for the javadoc jar) -->
+		<resources>
+			<resource>
+				<directory>src/main/resources</directory>
+			</resource>
+			<resource>
+				<directory>${project.basedir}/..</directory>
+				<includes>
+					<include>LICENSE</include>
+					<include>NOTICE</include>
+				</includes>
+				<targetPath>META-INF</targetPath>
+			</resource>
+		</resources>
 		<plugins>
 			<plugin>
 				<groupId>io.spring.javaformat</groupId>
@@ -356,6 +371,35 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-deploy-plugin</artifactId>
 				<version>${maven-deploy-plugin.version}</version>
+			</plugin>
+			<plugin>
+				<!-- Add LICENSE and NOTICE to the javadoc jar, which the javadoc plugin cannot do.
+					Inherited by all modules, but a no-op where there is no javadoc jar (parent,
+					bom, samples, docs). -->
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-antrun-plugin</artifactId>
+				<version>${maven-antrun-plugin.version}</version>
+				<executions>
+					<execution>
+						<id>add-license-to-javadoc-jar</id>
+						<phase>package</phase>
+						<goals>
+							<goal>run</goal>
+						</goals>
+						<configuration>
+							<target xmlns:if="ant:if">
+								<property name="javadoc.jar" value="${project.build.directory}/${project.build.finalName}-javadoc.jar"/>
+								<available file="${javadoc.jar}" property="javadoc.jar.exists"/>
+								<jar if:set="javadoc.jar.exists" destfile="${javadoc.jar}" update="true">
+									<zipfileset dir="${project.basedir}/.." prefix="META-INF">
+										<include name="LICENSE"/>
+										<include name="NOTICE"/>
+									</zipfileset>
+								</jar>
+							</target>
+						</configuration>
+					</execution>
+				</executions>
 			</plugin>
 		</plugins>
 	</build>

@@ -163,4 +163,4 @@ Please see our [code of conduct](https://github.com/spring-projects/.github/blob
 
 # License
 
-Spring Batch is Open Source software released under the [Apache 2.0 license](https://www.apache.org/licenses/LICENSE-2.0.html).
+Spring Batch is Open Source software released under the [Apache 2.0 license](https://www.apache.org/licenses/LICENSE-2.0.html), see [LICENSE](./LICENSE).
