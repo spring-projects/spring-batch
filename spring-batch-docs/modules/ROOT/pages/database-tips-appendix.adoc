@@ -1,35 +1,37 @@
 
 [appendix]
-[[databaseTipsAndCaveats]]
-= Database Tips and Caveats
+[[databaseTipsAndTricks]]
+= Database Tips and Tricks
 
-This appendix summarises database-specific tips and known caveats that are not enforced by
-Spring Batch itself but that can significantly affect the performance or correctness of
-batch jobs. Issues vary by database vendor and JDBC driver; the subsections below are
-organised by database product.
+This appendix gathers database-specific tips and caveats that are not enforced by Spring
+Batch itself but that can significantly affect the performance or the correctness of batch
+jobs. The behavior described here depends on the database and on the version of its JDBC
+driver, so always check the documentation of your driver. The sections below are organized
+by database.
 
 [[database-tips-mysql]]
 == MySQL
 
 [[mysql-cursor-reader-streaming]]
-=== JdbcCursorItemReader: Streaming vs. In-Memory ResultSet
+=== Streaming Results with `JdbcCursorItemReader`
 
-By default, MySQL's Connector/J fetches the entire `ResultSet` into memory before the
-first row is returned to the application. For large datasets this causes excessive heap
-usage and can lead to out-of-memory errors.
+By default, MySQL Connector/J reads the entire `ResultSet` into memory before returning
+the first row to the application. For large data sets, this causes excessive heap usage
+and can lead to out-of-memory errors.
 
-There are two ways to enable streaming on MySQL:
+There are two ways to avoid this with MySQL.
 
-**Option 1 — row-by-row streaming (simplest)**
+**Option 1: streaming the rows one by one**
 
-Set the fetch size to the special sentinel value `Integer.MIN_VALUE` and disable cursor
-position verification:
+Set the fetch size to `Integer.MIN_VALUE` and disable the verification of the cursor
+position:
 
 [source,java]
 ----
 @Bean
 public JdbcCursorItemReader<MyItem> reader(DataSource dataSource) {
     return new JdbcCursorItemReaderBuilder<MyItem>()
+        .name("myItemReader")
         .dataSource(dataSource)
         .sql("SELECT * FROM my_table ORDER BY id")
         .rowMapper(new MyItemRowMapper())
@@ -38,17 +40,23 @@ public JdbcCursorItemReader<MyItem> reader(DataSource dataSource) {
         .build();
 }
 ----
-<1> `Integer.MIN_VALUE` tells Connector/J to stream one row at a time.
-<2> Cursor position verification must be disabled when streaming because the driver
-    does not support absolute positioning in streaming mode.
+<1> `Integer.MIN_VALUE` is not a valid fetch size in the JDBC specification, but
+Connector/J uses it as a signal to stream the rows one by one.
+<2> By default, the reader verifies the cursor position with `ResultSet.getRow()`, which
+Connector/J does not support on a streaming result set (the read fails with
+`Operation not allowed for a result set of type ResultSet.TYPE_FORWARD_ONLY`).
 
-NOTE: In streaming mode the connection cannot be used for other queries until the
-`ResultSet` is fully consumed. Spring Batch keeps the connection open for the entire
-step; avoid sharing the streaming connection with other components.
+In streaming mode, no other statement can be executed on the connection until the
+`ResultSet` is fully read or closed, and the server keeps the resources (and the locks)
+of the query until then. By default, the reader opens the cursor on its own connection, so
+this does not affect the rest of the step, but streaming cannot be combined with
+`useSharedExtendedConnection(true)`, which shares that connection with the rest of the
+step processing.
 
-**Option 2 — cursor-based fetch (configurable batch size)**
+**Option 2: using a server-side cursor**
 
-Add `useCursorFetch=true` to the JDBC URL and configure a reasonable fetch size:
+Add `useCursorFetch=true` to the JDBC URL and set a positive fetch size, either on the
+reader or with the `defaultFetchSize` property of the JDBC URL:
 
 [source,properties]
 ----
@@ -60,6 +68,7 @@ spring.datasource.url=jdbc:mysql://localhost:3306/mydb?useCursorFetch=true
 @Bean
 public JdbcCursorItemReader<MyItem> reader(DataSource dataSource) {
     return new JdbcCursorItemReaderBuilder<MyItem>()
+        .name("myItemReader")
         .dataSource(dataSource)
         .sql("SELECT * FROM my_table ORDER BY id")
         .rowMapper(new MyItemRowMapper())
@@ -68,15 +77,18 @@ public JdbcCursorItemReader<MyItem> reader(DataSource dataSource) {
 }
 ----
 
-This option uses a server-side cursor and fetches rows in batches, balancing memory
-usage against the number of round-trips.
+With this option, the rows are fetched from the server in batches of the fetch size,
+which balances memory usage against the number of round-trips. A fetch size equal to the
+chunk size is a reasonable starting point. Note that `useCursorFetch=true` also enables
+server-side prepared statements (`useServerPrepStmts=true`).
 
 [[mysql-batch-writer-performance]]
-=== JdbcBatchItemWriter: Rewriting Batched INSERT/UPDATE Statements
+=== Batch Writes with `JdbcBatchItemWriter`
 
-MySQL's Connector/J can rewrite individual `INSERT` or `UPDATE` statements in a
-`PreparedStatement` batch into a single multi-row statement, which dramatically reduces
-round-trips and improves throughput. Enable this by adding
+Connector/J can rewrite the statements of a JDBC batch to reduce the number of
+round-trips: batched `INSERT` statements are merged into a multi-row
+`INSERT ... VALUES (...), (...)` statement, and other batched statements are sent in a
+single request when the batch contains more than three statements. Enable this by adding
 `rewriteBatchedStatements=true` to the JDBC URL:
 
 [source,properties]
@@ -84,57 +96,79 @@ round-trips and improves throughput. Enable this by adding
 spring.datasource.url=jdbc:mysql://localhost:3306/mydb?rewriteBatchedStatements=true
 ----
 
-[IMPORTANT]
-====
-This optimisation is transparent to Spring Batch — no code changes are needed.
-Benchmarks commonly show 2×–10× write throughput improvements for large batches on
-MySQL.
-====
+This is transparent to Spring Batch, and no code change is needed. Keep the following in
+mind:
+
+* The size of a rewritten statement is limited by the `max_allowed_packet` setting of the
+server: the driver splits the batch accordingly, so a small value reduces the benefit of
+the option.
+* A large multi-row statement takes longer to run on the server, which can increase the
+replication lag.
+* Connector/J 8.0.28 and earlier can fail with a `NullPointerException` when batching
+`BLOB` values (fixed in 8.0.29). Earlier versions of the Connector/J documentation also
+stated that this option is ignored with `useServerPrepStmts=true` or `useCursorFetch=true`,
+which was corrected in the release notes of 8.0.30.
+
+[[mysql-server-prepared-statements]]
+=== Server-side Prepared Statements
+
+By default, Connector/J emulates prepared statements on the client side and sends the
+complete SQL statement on each execution. With `useServerPrepStmts=true`, statements are
+prepared on the server and only the parameters are sent on each execution, which needs at
+least two round-trips for a statement that runs only once. If you enable it, also enable
+`cachePrepStmts=true`, and measure the effect on your own job: server-side prepared
+statements are not always faster for batch workloads.
 
 [[database-tips-postgresql]]
 == PostgreSQL
 
-[[postgresql-select-for-update-skip-locked]]
-=== JdbcCursorItemReader with SELECT FOR UPDATE SKIP LOCKED
+[[postgresql-locking-reader]]
+=== Locking the Rows Read by a `JdbcCursorItemReader`
 
-A common pattern is to use `SELECT ... FOR UPDATE SKIP LOCKED` in the `ItemReader` to
-claim rows for processing, then update or delete them in the `ItemWriter` within the
-same transaction. This pattern works correctly for most databases, but PostgreSQL
-enforces stricter transaction-level lock management.
+A common pattern is to lock the rows to process in the query of the reader (for example
+with `SELECT ... FOR UPDATE SKIP LOCKED`) and to update them in the writer. With the default
+configuration, the step hangs in the writer: the `JdbcCursorItemReader` opens its cursor
+on its own connection, which does not participate in the chunk transaction, so the row
+locks belong to the connection of the reader, and the writer, which runs in the chunk
+transaction on another connection, waits for them. This is not specific to PostgreSQL, as
+it comes from the reader and the writer using different connections.
 
-The issue arises because Spring Batch holds the `ResultSet` cursor open while iterating
-through items. When the `ItemWriter` tries to modify (or lock) rows that are already
-held by the same reader cursor within the same transaction, PostgreSQL may raise an
-error or enter a deadlock.
-
-*Workaround:* Use paging (`JdbcPagingItemReader`) instead of a cursor reader when you
-need `SELECT FOR UPDATE SKIP LOCKED` on PostgreSQL:
+To make the reader and the writer use the same connection and transaction, set
+`useSharedExtendedConnection` to `true` on the reader and wrap the `DataSource` in an
+`ExtendedConnectionDataSourceProxy`, which keeps the connection of the cursor open across
+the chunk transactions:
 
 [source,java]
 ----
 @Bean
-public JdbcPagingItemReader<MyItem> reader(DataSource dataSource) {
-    Map<String, Order> sortKeys = new LinkedHashMap<>();
-    sortKeys.put("id", Order.ASCENDING);
+public DataSource dataSource() {
+    PGSimpleDataSource dataSource = new PGSimpleDataSource();
+    // configure the data source
+    return new ExtendedConnectionDataSourceProxy(dataSource);
+}
 
-    PostgreSqlPagingQueryProvider queryProvider = new PostgreSqlPagingQueryProvider();
-    queryProvider.setSelectClause("SELECT *");
-    queryProvider.setFromClause("FROM my_table");
-    queryProvider.setWhereClause("FOR UPDATE SKIP LOCKED");
-    queryProvider.setSortKeys(sortKeys);
+@Bean
+public JdbcTransactionManager transactionManager(DataSource dataSource) {
+    return new JdbcTransactionManager(dataSource);
+}
 
-    return new JdbcPagingItemReaderBuilder<MyItem>()
+@Bean
+public JdbcCursorItemReader<Person> itemReader(DataSource dataSource) {
+    return new JdbcCursorItemReaderBuilder<Person>()
+        .name("personItemReader")
         .dataSource(dataSource)
-        .queryProvider(queryProvider)
-        .rowMapper(new MyItemRowMapper())
-        .pageSize(100)
+        .sql("SELECT * FROM person WHERE processed = false FOR UPDATE SKIP LOCKED LIMIT 100")
+        .dataRowMapper(Person.class)
+        .useSharedExtendedConnection(true)
         .build();
 }
 ----
 
-Each page is fetched in a separate query, so the reader does not hold an open cursor
-while the writer runs. The writer can then freely update the rows it received from the
-reader within the same transaction.
+The transaction manager, the reader and the writer must all use the proxied `DataSource`.
+Note that the row locks are released at each chunk commit, so the rows of the following
+chunks are no longer locked when they are written. If the locks are used to share the rows
+between several job executions running at the same time, limit the query to the rows that
+one execution processes (with `LIMIT` in the example above).
 
 [[postgresql-foreign-key-indexes]]
 === Foreign Key Columns Are Not Automatically Indexed
