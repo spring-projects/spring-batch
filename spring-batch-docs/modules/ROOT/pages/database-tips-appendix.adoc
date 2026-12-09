@@ -207,3 +207,68 @@ one execution processes (with `LIMIT` in the example above).
 PostgreSQL does not create indexes on foreign key columns automatically. For guidance
 on which columns to index in the Spring Batch metadata tables, see
 xref:schema-appendix.adoc#recommendationsForIndexingMetaDataTables[Recommendations for Indexing Metadata Tables].
+
+[[database-tips-retry]]
+== Retrying Database Writes
+
+A retry of a chunk-oriented step re-invokes the item writer in the chunk transaction, as
+explained in xref:step/chunk-oriented-processing/retry-logic.adoc#retryAndTransactions[Retry and Transactions].
+Whether such a retry can succeed after a database error depends on how the database
+handles the error in the current transaction, which differs from one database to another.
+
+[[database-tips-retry-lock-timeout]]
+=== Lock Timeouts
+
+MySQL (with the default `innodb_rollback_on_timeout=OFF`), SQL Server and Oracle roll back
+only the statement that fails with a lock timeout: the chunk transaction is still usable,
+so the failed write can be retried, provided that the statements already executed by the
+failed attempt can be safely executed again.
+
+PostgreSQL aborts the whole transaction on any error, including a lock timeout: any
+further statement in that transaction fails with `current transaction is aborted`, so the
+retry cannot succeed. To make the failed attempt recoverable, run the work of the writer
+in a nested transaction (a savepoint), as described in the next section.
+
+Note that, depending on how Spring translates the `SQLException` of the driver, a lock
+timeout may be reported as a `CannotAcquireLockException` or as a more generic exception
+(for example, an `UncategorizedSQLException` with SQL state `55P03` on PostgreSQL). Make
+sure the exceptions you declare as retryable match the ones your writer actually throws.
+
+[[database-tips-retry-savepoint]]
+=== Using a Savepoint for Each Write Attempt
+
+If the writer cannot be made idempotent, or if the database aborts the transaction on a
+statement-level failure (like PostgreSQL), you can run the work of the writer in a
+`NESTED` transaction, which creates a savepoint in the chunk transaction. A failed attempt
+is then rolled back to that savepoint before the retry, without affecting the rest of the
+chunk transaction:
+
+[source,java]
+----
+@Bean
+public ItemWriter<Person> itemWriter(JdbcTemplate jdbcTemplate, JdbcTransactionManager transactionManager) {
+    TransactionTemplate nested = new TransactionTemplate(transactionManager);
+    nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
+    return chunk -> nested.executeWithoutResult(status -> {
+        for (Person person : chunk) {
+            jdbcTemplate.update("INSERT INTO person (id, name) VALUES (?, ?)", person.id(), person.name());
+        }
+    });
+}
+----
+
+This requires a transaction manager that supports savepoints, like
+`JdbcTransactionManager`. It does not work with JPA (rolling back to a savepoint does not
+reset the persistence context) or with JTA.
+
+[[database-tips-retry-deadlock]]
+=== Deadlocks
+
+MySQL and SQL Server roll back the whole transaction of the deadlock victim. If the
+failed write is retried in the same chunk transaction, the retry runs in a new transaction
+started implicitly by the database, so it can succeed and be committed while the work
+done earlier in the chunk transaction is silently lost. A savepoint does not help there,
+as it is discarded with the transaction. PostgreSQL aborts the transaction of the deadlock
+victim, so a retry without a savepoint fails. Rather than retrying deadlocks in the chunk
+transaction, declare them as skippable, so that the items of the chunk are re-attempted in
+new transactions.
