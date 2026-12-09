@@ -201,13 +201,6 @@ chunks are no longer locked when they are written. If the locks are used to shar
 between several job executions running at the same time, limit the query to the rows that
 one execution processes (with `LIMIT` in the example above).
 
-[[postgresql-foreign-key-indexes]]
-=== Foreign Key Columns Are Not Automatically Indexed
-
-PostgreSQL does not create indexes on foreign key columns automatically. For guidance
-on which columns to index in the Spring Batch metadata tables, see
-xref:schema-appendix.adoc#recommendationsForIndexingMetaDataTables[Recommendations for Indexing Metadata Tables].
-
 [[database-tips-retry]]
 == Retrying Database Writes
 
