@@ -348,7 +348,8 @@ public abstract class AbstractCursorItemReader<T> extends AbstractItemCountingIt
 
 	/**
 	 * Set whether "autoCommit" should be overridden for the connection used by the
-	 * cursor. If not set, defaults to Connection / Datasource default configuration.
+	 * cursor. If not set, defaults to Connection / Datasource default configuration. Note
+	 * that {@code JdbcCursorItemReaderBuilder} sets it to {@code false} by default.
 	 * @param autoCommit value used for {@link Connection#setAutoCommit(boolean)}.
 	 * @since 4.0
 	 */

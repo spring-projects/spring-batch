@@ -194,6 +194,10 @@ call as it was before.
 |saveState|Indicates whether or not the reader's state should be saved in the
 `ExecutionContext` provided by `ItemStream#update(ExecutionContext)`. The default is
 `true`.
+|connectionAutoCommit|Sets the auto-commit mode of the connection used by the cursor. When
+the reader is created with its constructor, the auto-commit mode of the connection is left
+unchanged by default. When the reader is created with `JdbcCursorItemReaderBuilder`, it
+defaults to `false`, so auto-commit is disabled on the connection used by the cursor.
 |driverSupportsAbsolute|Indicates whether the JDBC driver supports
 setting the absolute row on a `ResultSet`. It is recommended that this is set to `true`
 for JDBC drivers that support `ResultSet.absolute()`, as it may improve performance,
