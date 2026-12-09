@@ -409,12 +409,34 @@ about indexing:
 
 |===============
 
-[NOTE]
-====
-When using Oracle with `SERIALIZABLE` transactions, review the `INITRANS` setting of the
-metadata tables with your database administrator. This setting reserves space in each data
-block for transaction entries. Oracle requires a value of at least `3` for this isolation
-level and recommends higher values when many transactions update the same blocks.
-The sample Oracle DDL does not set `INITRANS`, so you may need to customize it for your
-workload. See https://docs.oracle.com/en/database/oracle/oracle-database/19/adfns/sql-processing-for-application-developers.html#GUID-E79D04D4-6543-49B3-BAEB-D6585EE67AD7[Oracle's guidance on setting isolation levels].
-====
+[[oracleSerializableTransactions]]
+== Oracle and `SERIALIZABLE` Transactions
+
+By default, the job repository creates job instances and job executions in transactions
+with the `SERIALIZABLE` isolation level, so that two processes that launch the same job
+instance at the same time cannot both succeed (see
+xref:job/configuring-repository.adoc#txConfigForJobRepository[Transaction Configuration for the JobRepository]).
+These transactions write to the `BATCH_JOB_INSTANCE`, `BATCH_JOB_EXECUTION`,
+`BATCH_JOB_EXECUTION_PARAMS`, and `BATCH_JOB_EXECUTION_CONTEXT` tables.
+
+Oracle can reject such a transaction with
+`ORA-08177: can't serialize access for this transaction`, even when the launched job
+instances are different, because it keeps track of concurrent transactions in each data
+block rather than for each row. When using Oracle, keep the following in mind:
+
+* Review the `INITRANS` setting of these tables with your database administrator. This
+setting reserves space in each data block for transaction entries. Oracle requires a value
+of at least `3` for the `SERIALIZABLE` isolation level and recommends higher values when
+many transactions update the same blocks. The example Oracle DDL does not set `INITRANS`,
+so you may need to customize it for your workload. See
+https://docs.oracle.com/en/database/oracle/oracle-database/19/adfns/sql-processing-for-application-developers.html#GUID-E79D04D4-6543-49B3-BAEB-D6585EE67AD7[Oracle's guidance on setting isolation levels].
+* If you adapt the example DDL, keep the `SEGMENT CREATION IMMEDIATE` clause of its
+`CREATE TABLE` statements. Without it, Oracle creates the segment of a table on its first
+insert, and the first job launch on new, empty tables fails with `ORA-08177`.
+* If `ORA-08177` still occurs, you can retry the launch of the job, as the failed
+transaction is rolled back. Depending on how Spring translates the error, it is reported
+as a `CannotSerializeTransactionException` or as an `UncategorizedSQLException` with the
+Oracle error code `8177`. Alternatively, you can lower the isolation level used to create
+job executions to `READ_COMMITTED`, at the cost of a weaker protection against concurrent
+launches of the same job instance. Note that Oracle supports only the `READ_COMMITTED` and
+`SERIALIZABLE` isolation levels.
