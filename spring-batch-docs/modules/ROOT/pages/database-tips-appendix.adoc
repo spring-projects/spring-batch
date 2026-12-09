@@ -125,13 +125,20 @@ statements are not always faster for batch workloads.
 [[postgresql-cursor-reader-auto-commit]]
 === Streaming Results with `JdbcCursorItemReader`
 
-When using `JdbcCursorItemReader` with PostgreSQL, server-side cursors are
-only enabled when the connection's auto-commit mode is disabled. If
-`autoCommit=true` (the default in many connection pools), PostgreSQL will
-materialize the entire result set in memory, which can lead to excessive
-memory usage or `OutOfMemoryError` for large datasets.
+When using `JdbcCursorItemReader` with PostgreSQL, the JDBC driver streams the rows with
+a server-side cursor only if the connection used by the reader is not in auto-commit mode
+and a fetch size is set. Otherwise, it materializes the entire result set in memory, which
+can lead to excessive memory usage or `OutOfMemoryError` for large datasets.
 
-To avoid this issue, configure your `DataSource` with `autoCommit=false`.
+To avoid this issue:
+
+* Always set a fetch size on the reader (for example, `fetchSize(100)` with the builder).
+* Make sure the connection of the reader is not in auto-commit mode. A reader created with
+`JdbcCursorItemReaderBuilder` disables auto-commit on its connection by default (see
+`connectionAutoCommit`). A reader created with its constructor uses the auto-commit mode
+of the `DataSource`: in that case, call `setConnectionAutoCommit(false)` on the reader,
+which only affects the connection of the reader, or configure your `DataSource` with
+`autoCommit=false`.
 
 For example, with HikariCP:
 [source,java]
@@ -140,7 +147,7 @@ HikariDataSource dataSource = new HikariDataSource();
 dataSource.setJdbcUrl("jdbc:postgresql://localhost:5432/mydb");
 dataSource.setUsername("user");
 dataSource.setPassword("password");
-dataSource.setAutoCommit(false); // Required for PostgreSQL cursor streaming
+dataSource.setAutoCommit(false);
 ----
 
 This ensures that the cursor can stream rows efficiently instead of loading the
