@@ -208,8 +208,15 @@ released after each commit. When you set this option to `true`, the statement us
 open the cursor is created with both 'READ_ONLY' and 'HOLD_CURSORS_OVER_COMMIT' options.
 This allows holding the cursor open over transaction start and commits performed in the
 step processing. To use this feature, you need a database that supports this and a JDBC
-driver supporting JDBC 3.0 or later. Defaults to `false`.
+driver supporting JDBC 3.0 or later. Defaults to `false`. See
+xref:database-tips-appendix.adoc#postgresql-locking-reader[Locking the Rows Read by a `JdbcCursorItemReader`]
+for a typical use case.
 |===============
+
+TIP: Some databases need specific settings for the `JdbcCursorItemReader` to stream the
+rows of the query instead of loading them all in memory, or to update in the writer the
+rows locked by the query of the reader. See
+xref:database-tips-appendix.adoc[Database Tips and Tricks] for MySQL and PostgreSQL.
 
 
 [[StoredProcedureItemReader]]
@@ -664,4 +671,7 @@ This is a common use case, especially when using Hibernate, and the simple guide
 implementations of `ItemWriter` is to flush on each call to `write()`. Doing so allows
 for items to be skipped reliably, with Spring Batch internally taking care of the
 granularity of the calls to `ItemWriter` after an error.
+
+TIP: For database-specific settings that improve the performance of batch writes (for
+example, with MySQL), see xref:database-tips-appendix.adoc[Database Tips and Tricks].
 
