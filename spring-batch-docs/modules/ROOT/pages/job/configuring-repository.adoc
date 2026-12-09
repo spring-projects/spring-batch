@@ -49,7 +49,7 @@ of the `@EnableJdbcJobRepository` annotation:
 		transactionManagerRef = "batchTransactionManager",
 		tablePrefix = "BATCH_",
 		maxVarCharLength = 1000,
-		isolationLevelForCreate = "SERIALIZABLE")
+		isolationLevelForCreate = Isolation.SERIALIZABLE)
 public class MyJobConfiguration {
 
    // job definition
@@ -123,9 +123,11 @@ separately to ensure that, when jobs are launched, if two processes try to launc
 the same job at the same time, only one succeeds. The default isolation level for that
 method is `SERIALIZABLE`, which is quite aggressive. `READ_COMMITTED` usually works equally
 well. `READ_UNCOMMITTED` is fine if two processes are not likely to collide in this
-way. However, since a call to the `create*` method is quite short, it is unlikely that
-`SERIALIZED` causes problems, as long as the database platform supports it. However, you
-can override this setting.
+way, as long as the database platform supports it (Oracle, for example, supports only
+`READ_COMMITTED` and `SERIALIZABLE`). However, since a call to the `create*` method is quite
+short, it is unlikely that `SERIALIZABLE` causes problems, as long as the database platform
+supports it. However, you can override this setting. If you use Oracle, see also
+xref:schema-appendix.adoc#oracleSerializableTransactions[Oracle and `SERIALIZABLE` Transactions].
 
 
 [tabs]
@@ -139,7 +141,7 @@ The following example shows how to override the isolation level in Java:
 ----
 @Configuration
 @EnableBatchProcessing
-@EnableJdbcJobRepository(isolationLevelForCreate = "ISOLATION_REPEATABLE_READ")
+@EnableJdbcJobRepository(isolationLevelForCreate = Isolation.REPEATABLE_READ)
 public class MyJobConfiguration {
 
    // job definition
