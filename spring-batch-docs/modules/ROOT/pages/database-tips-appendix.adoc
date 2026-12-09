@@ -272,3 +272,28 @@ as it is discarded with the transaction. PostgreSQL aborts the transaction of th
 victim, so a retry without a savepoint fails. Rather than retrying deadlocks in the chunk
 transaction, declare them as skippable, so that the items of the chunk are re-attempted in
 new transactions.
+
+[[database-tips-jpa]]
+== JPA
+
+[[database-tips-jpa-stale-reads]]
+=== Reading Entities Updated by Another Transaction
+
+Spring Batch components rely on transaction synchronization, which is active for the
+transaction of each chunk (or tasklet) with any transaction manager, including the
+default `ResourcelessTransactionManager`. As a consequence, a JPA `EntityManager` used in
+a step is bound to that transaction and lives for the whole chunk (or tasklet). A query
+for an entity that is already managed by this `EntityManager` returns the cached instance,
+even if the row was updated and committed by another transaction in the meantime (for
+example, a write done in a `REQUIRES_NEW` transaction). In a read-modify-write loop, this
+leads to stale reads and lost updates. Switching the transaction manager of the step (for
+example, to a `JpaTransactionManager`) does not change this behavior, as it comes from
+the scope of the persistence context.
+
+To avoid stale reads, do one of the following:
+
+* Read and write in the same transaction: the `EntityManager` then sees its own updates.
+* If the write has to stay in a separate transaction, read in a short transaction of its
+own, so that each read starts with a fresh `EntityManager`.
+* Clear the persistence context (`EntityManager#clear()`) or refresh the entity
+(`EntityManager#refresh(Object)`) before reading it again.
