@@ -7,6 +7,8 @@ package org.springframework.batch.infrastructure.item.data;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.mongodb.client.ClientSession;
+import com.mongodb.session.ServerSession;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,8 +21,11 @@ import org.springframework.batch.infrastructure.item.data.MongoItemWriter;
 import org.springframework.batch.infrastructure.item.data.MongoItemWriter.Mode;
 import org.springframework.batch.infrastructure.support.transaction.ResourcelessTransactionManager;
 import org.springframework.data.mapping.context.MappingContext;
+import org.springframework.data.mongodb.MongoDatabaseFactory;
+import org.springframework.data.mongodb.MongoTransactionManager;
 import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.DbRefResolver;
 import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
@@ -424,6 +429,76 @@ class MongoItemWriterTests {
 
 		verify(template).bulkOps(any(), eq("collection"));
 		verify(bulkOperations, times(2)).remove(any(Query.class));
+	}
+
+	@Test
+	void testWriteInMongoTransactionWritesImmediately() {
+		MongoDatabaseFactory databaseFactory = mongoDatabaseFactoryWithActiveTransaction();
+		MongoItemWriter<Object> writer = new MongoItemWriter<>(mongoTemplate(databaseFactory));
+		writer.setCollection("collection");
+		Chunk<Object> items = Chunk.of(new Item("Foo"), new Item("Bar"));
+
+		new TransactionTemplate(new MongoTransactionManager(databaseFactory))
+			.execute((TransactionCallback<Void>) status -> {
+				assertDoesNotThrow(() -> writer.write(items));
+				// written in the transaction, before the commit
+				verify(bulkOperations).execute();
+				return null;
+			});
+
+		verify(bulkOperations, times(1)).execute();
+	}
+
+	@Test
+	void testWriteInMongoTransactionFailureIsThrownByWriter() {
+		MongoDatabaseFactory databaseFactory = mongoDatabaseFactoryWithActiveTransaction();
+		MongoItemWriter<Object> writer = new MongoItemWriter<>(mongoTemplate(databaseFactory));
+		writer.setCollection("collection");
+		Chunk<Object> items = Chunk.of(new Item("Foo"), new Item("Bar"));
+		when(bulkOperations.execute()).thenThrow(new RuntimeException("write failed"));
+
+		new TransactionTemplate(new MongoTransactionManager(databaseFactory))
+			.execute((TransactionCallback<Void>) status -> {
+				Exception exception = assertThrows(RuntimeException.class, () -> writer.write(items));
+				assertEquals("write failed", exception.getMessage());
+				status.setRollbackOnly();
+				return null;
+			});
+	}
+
+	@Test
+	void testWriteInMongoTransactionWithoutMongoTemplateIsBuffered() {
+		MongoDatabaseFactory databaseFactory = mongoDatabaseFactoryWithActiveTransaction();
+		writer.setCollection("collection");
+		Chunk<Object> items = Chunk.of(new Item("Foo"), new Item("Bar"));
+
+		new TransactionTemplate(new MongoTransactionManager(databaseFactory))
+			.execute((TransactionCallback<Void>) status -> {
+				assertDoesNotThrow(() -> writer.write(items));
+				// the transaction cannot be detected without a MongoTemplate
+				verifyNoInteractions(bulkOperations);
+				return null;
+			});
+
+		verify(bulkOperations).execute();
+	}
+
+	private MongoDatabaseFactory mongoDatabaseFactoryWithActiveTransaction() {
+		ClientSession session = mock(ClientSession.class);
+		when(session.getServerSession()).thenReturn(mock(ServerSession.class));
+		when(session.hasActiveTransaction()).thenReturn(true);
+		MongoDatabaseFactory databaseFactory = mock(MongoDatabaseFactory.class);
+		when(databaseFactory.getSession(any())).thenReturn(session);
+		return databaseFactory;
+	}
+
+	private MongoTemplate mongoTemplate(MongoDatabaseFactory databaseFactory) {
+		MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+		when(mongoTemplate.getMongoDatabaseFactory()).thenReturn(databaseFactory);
+		when(mongoTemplate.bulkOps(any(), anyString())).thenReturn(this.bulkOperations);
+		MongoConverter converter = this.template.getConverter();
+		when(mongoTemplate.getConverter()).thenReturn(converter);
+		return mongoTemplate;
 	}
 
 	static class Item {

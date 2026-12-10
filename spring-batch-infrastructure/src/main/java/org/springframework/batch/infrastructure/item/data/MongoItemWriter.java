@@ -15,10 +15,12 @@ import org.jspecify.annotations.Nullable;
 
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.ItemWriter;
+import org.springframework.data.mongodb.MongoDatabaseUtils;
 import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.BulkOperations.BulkMode;
 import org.springframework.data.mongodb.core.FindAndReplaceOptions;
 import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -36,15 +38,25 @@ import org.springframework.util.StringUtils;
  * </p>
  *
  * <p>
- * When a transaction is active, the items are buffered and written just before the
- * transaction commits. With a {@code MongoTransactionManager} (MongoDB 4.0 or later on a
- * replica set, 4.2 or later on a sharded cluster), the writes are part of the transaction
- * and are rolled back with it. With any other transaction manager (like the default
- * {@code ResourcelessTransactionManager} of steps), the writes are not transactional:
- * they are performed as late as possible, but they are not rolled back if an error
- * occurs. Since the items are written when the transaction commits, write errors are
- * thrown outside the call to {@link #write(Chunk)}, so the skip and retry policies of a
- * fault-tolerant step do not apply to them.
+ * When a MongoDB transaction is active (with a {@code MongoTransactionManager}, which
+ * requires MongoDB 4.0 or later on a replica set, or 4.2 or later on a sharded cluster),
+ * the items are written immediately, as part of the transaction, and the writes are
+ * rolled back with it. Write errors are thrown by {@link #write(Chunk)}, so the skip
+ * policy of a fault-tolerant step applies to them. Note that a write error aborts the
+ * MongoDB transaction, so it cannot be retried in the same transaction: declare such
+ * errors as skippable rather than retryable, so that the items are re-attempted in new
+ * transactions. This requires the template to be a {@link MongoTemplate}, through which
+ * the MongoDB transaction is detected.
+ * </p>
+ *
+ * <p>
+ * When another kind of transaction is active (like with the default
+ * {@code ResourcelessTransactionManager} of steps), the items are buffered and written
+ * just before the transaction commits. The writes are not transactional: they are
+ * performed as late as possible, but they are not rolled back if an error occurs. Since
+ * the items are written when the transaction commits, write errors are thrown outside the
+ * call to {@link #write(Chunk)}, so the skip and retry policies of a fault-tolerant step
+ * do not apply to them.
  * </p>
  *
  * <p>
@@ -187,15 +199,16 @@ public class MongoItemWriter<T> implements ItemWriter<T> {
 	}
 
 	/**
-	 * If a transaction is active, buffer items to be written just before commit.
-	 * Otherwise write items using the provided template.
+	 * If a MongoDB transaction is active, or if no transaction is active, write items
+	 * immediately using the provided template. If another kind of transaction is active,
+	 * buffer items to be written just before commit.
 	 *
 	 * @see ItemWriter#write(Chunk)
 	 */
 	@SuppressWarnings(value = { "unchecked", "rawtypes" })
 	@Override
 	public void write(Chunk<? extends T> chunk) throws Exception {
-		if (!transactionActive()) {
+		if (!transactionActive() || mongoTransactionActive()) {
 			doWrite(chunk);
 			return;
 		}
@@ -291,6 +304,11 @@ public class MongoItemWriter<T> implements ItemWriter<T> {
 
 	private boolean transactionActive() {
 		return TransactionSynchronizationManager.isActualTransactionActive();
+	}
+
+	private boolean mongoTransactionActive() {
+		return this.template instanceof MongoTemplate mongoTemplate
+				&& MongoDatabaseUtils.isTransactionActive(mongoTemplate.getMongoDatabaseFactory());
 	}
 
 	@SuppressWarnings("unchecked")
