@@ -31,10 +31,20 @@ import org.springframework.util.StringUtils;
 /**
  * <p>
  * A {@link ItemWriter} implementation that writes to a MongoDB store using an
- * implementation of Spring Data's {@link MongoOperations}. Since MongoDB is not a
- * transactional store, a best effort is made to persist written data at the last moment,
- * yet still honor job status contracts. No attempt to roll back is made if an error
- * occurs during writing.
+ * implementation of Spring Data's {@link MongoOperations}, with bulk operations (insert,
+ * upsert or remove, depending on the {@link Mode}).
+ * </p>
+ *
+ * <p>
+ * When a transaction is active, the items are buffered and written just before the
+ * transaction commits. With a {@code MongoTransactionManager} (MongoDB 4.0 or later on a
+ * replica set, 4.2 or later on a sharded cluster), the writes are part of the transaction
+ * and are rolled back with it. With any other transaction manager (like the default
+ * {@code ResourcelessTransactionManager} of steps), the writes are not transactional:
+ * they are performed as late as possible, but they are not rolled back if an error
+ * occurs. Since the items are written when the transaction commits, write errors are
+ * thrown outside the call to {@link #write(Chunk)}, so the skip and retry policies of a
+ * fault-tolerant step do not apply to them.
  * </p>
  *
  * <p>
