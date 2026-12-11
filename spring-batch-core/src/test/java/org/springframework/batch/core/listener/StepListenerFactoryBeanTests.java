@@ -55,7 +55,7 @@ class StepListenerFactoryBeanTests {
 
 	private final StepListenerFactoryBean factoryBean = new StepListenerFactoryBean();
 
-	private final JobExecution jobExecution = new JobExecution(11L, new JobInstance(1L, "job"), new JobParameters());
+	private final JobExecution jobExecution = new JobExecution(11L, new JobInstance(1L, "job"), JobParameters.EMPTY);
 
 	private final StepExecution stepExecution = new StepExecution("testStep", jobExecution);
 

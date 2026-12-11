@@ -78,7 +78,7 @@ public class StepScopePlaceholderIntegrationTests implements BeanFactoryAware {
 
 		StepSynchronizationManager.close();
 		stepExecution = new StepExecution(123L, "foo",
-				new JobExecution(11L, new JobInstance(1L, "job"), new JobParameters()));
+				new JobExecution(11L, new JobInstance(1L, "job"), JobParameters.EMPTY));
 
 		ExecutionContext executionContext = new ExecutionContext();
 		executionContext.put("foo", foo);
@@ -119,7 +119,7 @@ public class StepScopePlaceholderIntegrationTests implements BeanFactoryAware {
 
 		StepSynchronizationManager.close();
 		stepExecution = new StepExecution(123L, "foo",
-				new JobExecution(11L, new JobInstance(1L, "job"), new JobParameters()));
+				new JobExecution(11L, new JobInstance(1L, "job"), JobParameters.EMPTY));
 
 		ExecutionContext executionContext = new ExecutionContext();
 		executionContext.put("foo", "spam");
