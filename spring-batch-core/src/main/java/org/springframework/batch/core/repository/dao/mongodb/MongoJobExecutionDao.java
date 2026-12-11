@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParameters;
@@ -130,7 +131,7 @@ public class MongoJobExecutionDao extends AbstractMongoBatchMetadataDao implemen
 		Map<Long, JobInstance> jobInstanceMap = jobInstances.stream()
 			.collect(Collectors.toMap(JobInstance::getId, Function.identity()));
 		Query query = query(
-				where("jobInstanceId").in(jobInstanceMap.keySet()).and("status").in("STARTING", "STARTED", "STOPPING"));
+				where("jobInstanceId").in(jobInstanceMap.keySet()).and("status").in(BatchStatus.runningStatuses()));
 		return this.mongoOperations
 			.find(query, org.springframework.batch.core.repository.persistence.JobExecution.class,
 					getCollectionName(JOB_EXECUTIONS_COLLECTION_NAME))
