@@ -5,7 +5,6 @@
 package org.springframework.batch.infrastructure.item.database;
 
 import org.hsqldb.types.Types;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemReader;
@@ -16,7 +15,6 @@ import org.springframework.jdbc.core.SqlParameter;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-@Disabled("see FIXME in init-foo-schema.sql")
 class StoredProcedureItemReaderCommonTests extends AbstractDatabaseItemStreamItemReaderTests {
 
 	@Override
