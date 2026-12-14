@@ -8,6 +8,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.batch.infrastructure.item.database.Order;
 
@@ -46,6 +48,29 @@ class MySqlPagingQueryProviderTests extends AbstractSqlPagingQueryProviderTests 
 		String sql = "SELECT id, name, age FROM foo WHERE bar = 1 GROUP BY dep ORDER BY id ASC LIMIT 100";
 		String s = pagingQueryProvider.generateFirstPageQuery(pageSize);
 		assertEquals(sql, s);
+	}
+
+	@Test
+	void testRemainingPagesWithAliasedSortKey() {
+		pagingQueryProvider.setSelectClause("DISTINCT user_id AS id, name");
+		String sql = "SELECT DISTINCT user_id AS id, name FROM foo WHERE (bar = 1) AND ((user_id > ?)) ORDER BY id ASC LIMIT 100";
+		assertEquals(sql, pagingQueryProvider.generateRemainingPagesQuery(pageSize));
+	}
+
+	@Test
+	void testRemainingPagesWithAliasedSortKeyInGroupedQuery() {
+		pagingQueryProvider.setSelectClause("user_id AS id");
+		pagingQueryProvider.setGroupClause("user_id");
+		String sql = "SELECT *  FROM (SELECT user_id AS id FROM foo WHERE bar = 1 GROUP BY user_id) AS MAIN_QRY WHERE ((id > ?)) ORDER BY id ASC LIMIT 100";
+		assertEquals(sql, pagingQueryProvider.generateRemainingPagesQuery(pageSize));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "'a, user_id AS id, b' AS label, id", "id, user_id AS id" })
+	void testRemainingPagesWithoutUnambiguousColumnAlias(String selectClause) {
+		pagingQueryProvider.setSelectClause(selectClause);
+		String sql = "SELECT " + selectClause + " FROM foo WHERE (bar = 1) AND ((id > ?)) ORDER BY id ASC LIMIT 100";
+		assertEquals(sql, pagingQueryProvider.generateRemainingPagesQuery(pageSize));
 	}
 
 	@Override

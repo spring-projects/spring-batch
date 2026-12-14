@@ -8,7 +8,11 @@ package org.springframework.batch.infrastructure.item.database.support;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.batch.infrastructure.item.database.Order;
@@ -26,6 +30,12 @@ import org.springframework.util.StringUtils;
  * @since 2.0
  */
 public abstract class SqlPagingQueryUtils {
+
+	private static final String IDENTIFIER = "[a-z_][a-z0-9_]*";
+
+	private static final Pattern COLUMN = Pattern.compile(
+			"(" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")*+)(?:\\s+AS\\s+(" + IDENTIFIER + "))?",
+			Pattern.CASE_INSENSITIVE);
 
 	private SqlPagingQueryUtils() {
 	}
@@ -209,6 +219,11 @@ public abstract class SqlPagingQueryUtils {
 	 * @param sql {@link StringBuilder} containing the sql to be used for the query.
 	 */
 	public static void buildSortConditions(AbstractSqlPagingQueryProvider provider, StringBuilder sql) {
+		buildSortConditions(provider, sql, Map.of());
+	}
+
+	private static void buildSortConditions(AbstractSqlPagingQueryProvider provider, StringBuilder sql,
+			Map<String, String> aliases) {
 		List<Map.Entry<String, Order>> keys = new ArrayList<>(provider.getSortKeys().entrySet());
 		List<String> clauses = new ArrayList<>();
 
@@ -219,16 +234,17 @@ public abstract class SqlPagingQueryUtils {
 			for (int j = 0; j < i; j++) {
 				clause.append(prefix);
 				prefix = " AND ";
-				Entry<String, Order> entry = keys.get(j);
-				clause.append(entry.getKey());
+				String key = keys.get(j).getKey();
+				clause.append(aliases.getOrDefault(key, key));
 				clause.append(" = ");
-				clause.append(provider.getSortKeyPlaceHolder(entry.getKey()));
+				clause.append(provider.getSortKeyPlaceHolder(key));
 			}
 
 			if (clause.length() > 0) {
 				clause.append(" AND ");
 			}
-			clause.append(keys.get(i).getKey());
+			String key = keys.get(i).getKey();
+			clause.append(aliases.getOrDefault(key, key));
 
 			if (keys.get(i).getValue() != null && keys.get(i).getValue() == Order.DESCENDING) {
 				clause.append(" < ");
@@ -237,7 +253,7 @@ public abstract class SqlPagingQueryUtils {
 				clause.append(" > ");
 			}
 
-			clause.append(provider.getSortKeyPlaceHolder(keys.get(i).getKey()));
+			clause.append(provider.getSortKeyPlaceHolder(key));
 
 			clauses.add(clause.toString());
 		}
@@ -265,11 +281,39 @@ public abstract class SqlPagingQueryUtils {
 				sql.append(") AND ");
 			}
 
-			buildSortConditions(provider, sql);
+			// SELECT aliases are only visible to an outer WHERE clause.
+			buildSortConditions(provider, sql, getColumnAliases(provider.getSelectClause()));
 		}
 		else {
 			sql.append(provider.getWhereClause() == null ? "" : " WHERE " + provider.getWhereClause());
 		}
+	}
+
+	private static Map<String, String> getColumnAliases(@Nullable String selectClause) {
+		if (selectClause == null) {
+			return Map.of();
+		}
+		Map<String, String> aliases = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		Set<String> labels = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		String columns = selectClause.stripLeading().replaceFirst("(?i)^DISTINCT\\s+", "");
+		for (String item : StringUtils.commaDelimitedListToStringArray(columns)) {
+			Matcher matcher = COLUMN.matcher(item.trim());
+			// Only resolve unambiguous lists of simple column references. A comma can
+			// also occur inside a string literal, a quoted identifier or an expression.
+			if (!matcher.matches()) {
+				return Map.of();
+			}
+			String column = matcher.group(1);
+			String alias = matcher.group(2);
+			String label = alias != null ? alias : column.substring(column.lastIndexOf('.') + 1);
+			if (!labels.add(label)) {
+				return Map.of();
+			}
+			if (alias != null) {
+				aliases.put(alias, column);
+			}
+		}
+		return aliases;
 	}
 
 	private static void buildGroupByClause(AbstractSqlPagingQueryProvider provider, StringBuilder sql) {
