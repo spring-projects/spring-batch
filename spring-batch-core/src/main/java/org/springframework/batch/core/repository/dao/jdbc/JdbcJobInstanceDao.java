@@ -11,6 +11,8 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import org.springframework.batch.core.job.DefaultJobKeyGenerator;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
@@ -26,7 +28,6 @@ import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.incrementer.DataFieldMaxValueIncrementer;
-import org.jspecify.annotations.Nullable;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
@@ -125,6 +126,7 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 			SELECT JOB_INSTANCE_ID FROM %PREFIX%JOB_INSTANCE WHERE JOB_NAME = :jobName
 			""";
 
+	@SuppressWarnings("NullAway.Init")
 	private DataFieldMaxValueIncrementer jobInstanceIncrementer;
 
 	private JobKeyGenerator jobKeyGenerator = new DefaultJobKeyGenerator();
@@ -202,9 +204,10 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 			.orElse(null);
 	}
 
+	@SuppressWarnings("NullAway")
 	@Override
 	public List<String> getJobNames() {
-		return getJdbcClient().sql(getQuery(FIND_JOB_NAMES)).query(String.class).list();
+		return getJdbcClient().sql(getQuery(FIND_JOB_NAMES)).query(String.class).list().stream().toList();
 	}
 
 	@Override
@@ -251,12 +254,15 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 			.list();
 	}
 
+	@SuppressWarnings("NullAway")
 	@Override
 	public List<Long> getJobInstanceIds(String jobName) {
 		return getJdbcClient().sql(getQuery(GET_JOB_INSTANCE_IDS_BY_JOB_NAME))
 			.param("jobName", jobName)
 			.query(Long.class)
-			.list();
+			.list()
+			.stream()
+			.toList();
 	}
 
 	@Override
@@ -350,6 +356,7 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 		this.jobKeyGenerator = jobKeyGenerator;
 	}
 
+	@SuppressWarnings("ConstantValue")
 	@Override
 	public void afterPropertiesSet() throws Exception {
 		super.afterPropertiesSet();
