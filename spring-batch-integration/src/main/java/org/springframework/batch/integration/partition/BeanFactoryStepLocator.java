@@ -20,6 +20,7 @@ import org.springframework.beans.factory.BeanFactoryAware;
  */
 public class BeanFactoryStepLocator implements StepLocator, BeanFactoryAware {
 
+	@SuppressWarnings("NullAway.Init")
 	private BeanFactory beanFactory;
 
 	@Override

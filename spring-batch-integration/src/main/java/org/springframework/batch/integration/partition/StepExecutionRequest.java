@@ -17,12 +17,14 @@ public class StepExecutionRequest implements Serializable {
 
 	private static final long serialVersionUID = 1L;
 
-	private long stepExecutionId;
+	private final long stepExecutionId;
 
-	private String stepName;
+	private final String stepName;
 
 	private StepExecutionRequest() {
 		// For Jackson deserialization
+		this.stepName = "";
+		this.stepExecutionId = 0;
 	}
 
 	/**
