@@ -8,8 +8,8 @@ using the `PartitionHandler` SPI.  The example uses a
 with one `Step` execution per thread.
 
 For the XML sample, the configuration is in `/org/springframework/batch/samples/partition/jdbc/partitionJdbcJob.xml`.
-The key components are the `PartitionStep` and the `MultiResourcePartitioner` which is responsible for dividing up
-the work. 
+The key components are the `PartitionStep` and the `ColumnRangePartitioner` which is responsible for dividing up
+the work.
 
 For the Java sample, the configuration is in `org.springframework.batch.samples.partitioning.local.PartitionJdbcJobConfiguration`.
 The key component is the `ColumnRangePartitioner` which is responsible for dividing up the work.
@@ -26,4 +26,15 @@ $>cd spring-batch-samples
 $>../mvnw -Dtest=PartitionJdbcJobFunctionalTests#testUpdateCredit test
 # Launch the sample using the Java configuration
 $>../mvnw -Dtest=PartitionJdbcJobFunctionalTests#testLaunchJobWithJavaConfiguration test
+```
+
+### File based partitioning
+
+A second sample partitions the work by input file, using a `MultiResourcePartitioner`
+(one partition per file). It is configured in XML only, in
+`/org/springframework/batch/samples/partition/file/job/partitionFileJob.xml`, and
+can be run with:
+
+```
+$>../mvnw -Dtest=PartitionFileJobFunctionalTests#testUpdateCredit test
 ```

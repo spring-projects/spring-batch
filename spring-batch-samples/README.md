@@ -26,7 +26,7 @@ Here is a list of samples with checks to indicate which features each one demons
 | [Hello world Job Sample](#hello-world-job-sample)             |      |       |         |                   |               |            |            |              |                |       X        |           |
 | [Amqp Job Sample](#amqp-job-sample)                           |      |       |         |                   |               |            |            |              |                |       X        |           |
 | [BeanWrapperMapper Sample](#beanwrappermapper-sample)         |      |       |         |         X         |               |            |            |              |                |                |           |
-| [Composite ItemReader Sample](#composite-itemreader-sample)        |      |       |         |                   |               |            |     X      |              |                |                |           |
+| [Composite ItemReader Sample](#composite-itemreader-sample)   |      |       |         |                   |               |            |     X      |              |                |                |           |
 | [Composite ItemWriter Sample](#composite-itemwriter-sample)   |      |       |         |                   |               |            |     X      |              |                |                |           |
 | [Customer Filter Sample](#customer-filter-sample)             |      |       |         |                   |               |            |            |              |                |                |     X     |
 | [Reader Writer Adapter Sample](#reader-writer-adapter-sample) |      |       |         |                   |               |            |     X      |              |                |                |           |
@@ -46,6 +46,15 @@ Here is a list of samples with checks to indicate which features each one demons
 | [Skip Sample](#skip-sample)                                   |  X   |       |         |                   |               |            |            |              |                |                |           |
 | [Chunk Scanning Sample](#chunk-scanning-sample)               |  X   |   X   |         |                   |               |            |            |              |                |                |           |
 | [Adhoc Loop and JMX Demo](#adhoc-loop-and-jmx-sample)         |      |       |    X    |                   |       X       |            |            |              |                |                |           |
+| [Local Chunking Sample](#local-chunking-sample)               |      |       |         |                   |               |            |            |              |                |                |           |
+| [Remote Step Sample](#remote-step-sample)                     |      |       |         |                   |               |            |            |              |                |                |           |
+| [Job Step Sample](#job-step-sample)                           |      |       |         |                   |               |            |            |              |                |                |           |
+| [Mail Writer Sample](#mail-writer-sample)                     |      |       |         |                   |               |            |            |              |                |                |           |
+| [Groovy Sample](#groovy-sample)                               |      |       |         |                   |               |            |            |              |                |                |           |
+| [Graceful Shutdown Sample](#graceful-shutdown-sample)         |      |       |         |                   |               |            |            |              |                |                |           |
+| [Validation Sample](#validation-sample)                       |      |       |         |                   |               |            |            |              |                |                |           |
+| [Virtual Threads Sample](#virtual-threads-sample)             |      |       |         |                   |               |            |            |              |                |                |           |
+| [Batch Metrics with Micrometer](#batch-metrics-with-micrometer)|      |       |         |                   |               |            |            |              |                |                |           |
 
 The IO Sample Job has a number of special instances that show different IO features using the same job configuration but with different readers and writers:
 
@@ -67,15 +76,38 @@ The IO Sample Job has a number of special instances that show different IO featu
 Samples are organised by feature in separate packages. Each sample
 has a specific README file in its corresponding package.
 
-The easiest way to launch a sample is to open up a unit test in
-your IDE and run it directly.  Each sample has a test case in the
-`org.springframework.batch.samples` package. The name of the test
-case is `[JobName]FunctionalTests`. You can also run each sample 
-from the command line as follows:
+Most samples are launched through a test: the easiest way is to open the test in
+your IDE and run it directly. Each of these samples has a test case in the
+`org.springframework.batch.samples` package, named `[Name]FunctionalTests`.
+You can also run it from the command line as follows (the name of the test
+method varies from one sample to another, for example `testLaunchJob`,
+`testJobLaunch` or `testLaunchJobWithJavaConfig`, so please use the exact
+command given in the README of the sample):
 
 ```
 $>cd spring-batch-samples
-$>../mvnw -Dtest=[JobName]FunctionalTests#test[JobName] test
+$>../mvnw -Dtest=HelloWorldJobFunctionalTests#testLaunchJob test
+```
+
+A few things to know when running samples as tests:
+
+* Maven reports `Tests run: 1, Failures: 0` and `BUILD SUCCESS` when the sample
+  works, but it does not print what the job writes to the standard output. The
+  output of the test is redirected to a file in `target/surefire-reports` (for
+  example `target/surefire-reports/*HelloWorldJobFunctionalTests-output.txt`). Add
+  `-Dtest.redirect.output=false` to the command to see it in the console.
+* Samples that write files (the flat file and XML samples for example) write them
+  under `target/test-outputs`.
+* Some samples need [Docker](https://www.docker.com) (Testcontainers or
+  `docker-compose`). Their README says so.
+
+A few samples are standalone applications with a `main` method. Run them from your
+IDE, or from the command line, from the top level directory of the project (after
+building the project once, without running its tests, with
+`./mvnw install -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -DskipITs`), with:
+
+```
+$>./mvnw -pl org.springframework.batch:spring-batch-samples exec:java -Dexec.mainClass=<main class>
 ```
 
 Please refer to the README of each sample for launching instructions.
@@ -396,6 +428,15 @@ the work.  Notice that the readers and writers in the `Step`
 that is being partitioned are step-scoped, so that their state does
 not get shared across threads of execution.
 
+[Local Partitioning Sample](src/main/java/org/springframework/batch/samples/partitioning/local/README.md)
+
+### Local Chunking Sample
+
+This sample shows how to use the `ChunkTaskExecutorItemWriter` to write items
+in a multi-threaded way, each chunk being written in its own transaction.
+
+[Local Chunking Sample](src/main/java/org/springframework/batch/samples/chunking/local/README.md)
+
 ### Remote Partitioning Sample
 
 This sample shows how to configure a remote partitioning job. The manager step
@@ -409,6 +450,14 @@ their work
 The sample uses an embedded JMS broker and an embedded database for simplicity
 but any option supported via Spring Integration for communication is technically
 acceptable. 
+
+You can run the two examples from the command line as follows:
+
+```
+$>cd spring-batch-samples
+$>../mvnw -Dtest=RemotePartitioningJobWithRepositoryPollingFunctionalTests#testRemotePartitioningJob test
+$>../mvnw -Dtest=RemotePartitioningJobWithMessageAggregationFunctionalTests#testRemotePartitioningJob test
+```
 
 ### Remote Chunking Sample
 
@@ -426,75 +475,102 @@ manager and workers. The usage of an embedded broker is only for simplicity's sa
 the communication between the manager and workers is still done through JMS queues
 and Spring Integration channels and messages are sent over the wire through a TCP port.
 
+You can run the sample from the command line as follows:
+
+```
+$>cd spring-batch-samples
+$>../mvnw -Dtest=RemoteChunkingJobFunctionalTests#testRemoteChunkingJob test
+```
+
 ### Retry Sample
 
 The purpose of this sample is to show how to use the automatic retry
 capabilities of Spring Batch.
 
-The retry is configured in the step through the
-`SkipLimitStepFactoryBean`:
+The retry is configured on a fault-tolerant, chunk-oriented step:
 
-```xml
-<bean id="step1" parent="simpleStep"
-    class="org.springframework.batch.core.step.item.FaultTolerantStepFactoryBean">
-    ...
-    <property name="retryLimit" value="3" />
-    <property name="retryableExceptionClasses" value="java.lang.Exception" />
-</bean>
+```java
+new StepBuilder("step", jobRepository).<Trade, Object>chunk(1)
+    .transactionManager(transactionManager)
+    .reader(reader())
+    .writer(writer())
+    .faultTolerant()
+    .retry(Exception.class)
+    .retryLimit(3)
+    .build();
 ```
 
-Failed items will cause a rollback for all `Exception` types, up
-to a limit of 3 attempts.  On the 4th attempt, the failed item would
-be skipped, and there would be a callback to a
-`ItemSkipListener` if one was provided (via the "listeners"
-property of the step factory bean).
+The same job is also available as an XML configuration (`retrySample.xml`).
 
-An `ItemReader` is provided that will generate unique
-`Trade` data by just incrementing a counter.  Note that it uses
-the counter in its `mark()` and `reset()` methods so that
-the same content is returned after a rollback.  The same content is
-returned, but the instance of `Trade` is different, which means
-that the implementation of `equals()` in the `Trade` object
-is important.  This is because to identify a failed item on retry
-(so that the number of attempts can be counted) the framework by
-default uses `Object.equals()` to compare the recently failed
-item with a cache of previously failed items.  Without implementing
-a field-based `equals()` method for the domain object, our job
-will spin round the retry for potentially quite a long time before
-failing because the default implementation of `equals()` is
-based on object reference, not on field content.
+A failed item causes a rollback for all `Exception` types, up to a limit of 3
+attempts. In this sample the writer (`RetrySampleItemWriter`) fails the first
+two times it is called, so the second item is written successfully on its third
+attempt and the job completes (12 calls to the writer for 10 items). If the
+item still failed on the last attempt, the step would fail.
+
+An `ItemReader` is provided that will generate unique `Trade` data by just
+incrementing a counter. Note that it uses the counter in its `mark()` and
+`reset()` methods so that the same content is returned after a rollback. The
+same content is returned, but the instance of `Trade` is different, which means
+that the implementation of `equals()` in the `Trade` object is important. This
+is because to identify a failed item on retry (so that the number of attempts
+can be counted) the framework by default uses `Object.equals()` to compare the
+recently failed item with a cache of previously failed items. Without
+implementing a field-based `equals()` method for the domain object, our job
+will spin round the retry for potentially quite a long time before failing
+because the default implementation of `equals()` is based on object reference,
+not on field content.
+
+You can run the sample from the command line as follows:
+
+```
+$>cd spring-batch-samples
+# Launch the sample using the XML configuration
+$>../mvnw -Dtest=RetrySampleFunctionalTests#testLaunchJobWithXmlConfig test
+# Launch the sample using the Java configuration
+$>../mvnw -Dtest=RetrySampleFunctionalTests#testLaunchJobWithJavaConfig test
+```
 
 ### Skip Sample
 
-The purpose of this sample is to show how to use the skip features
-of Spring Batch.  Since skip is really just a special case of retry
-(with limit 0), the details are quite similar to the [Retry
-Sample](#retry-sample), but the use case is less artificial, since it
-is based on the [Trade Sample](#trade-job).
+The purpose of this sample is to show how to use the skip features of Spring
+Batch. A skippable exception can be thrown while reading, processing or writing
+items. The sample has one job configuration (in Java) for each of these cases:
 
-The failure condition is still artificial, since it is triggered by
-a special `ItemWriter` wrapper (`ItemTrackingItemWriter`).
-The plan is that a certain item (the third) will fail business
-validation in the writer, and the system can then respond by
-skipping it.  We also configure the step so that it will not roll
-back on the validation exception, since we know that it didn't
-invalidate the transaction, only the item.  This is done through the
-transaction attribute:
+* `SkippableExceptionDuringReadSample`
+* `SkippableExceptionDuringProcessSample`
+* `SkippableExceptionDuringWriteSample`
 
-```xml
+In each of them, a list of 6 items is processed and an `IllegalArgumentException`
+is thrown for item 5. The step is fault-tolerant and configured to skip this
+exception:
 
-<bean id="step2" parent="skipLimitStep">
-    <property name="skipLimit" value="1"/>
-    <!-- No rollback for exceptions that are marked with "+" in the tx attributes -->
-    <property name="transactionAttribute"
-              value="+org.springframework.batch.infrastructure.item.validator.ValidationException"/>
-    ....
-</bean>
+```java
+new StepBuilder("step", jobRepository).<Integer, Integer>chunk(3)
+    .transactionManager(transactionManager)
+    .reader(itemReader())
+    .processor(itemProcessor())
+    .writer(itemWriter())
+    .faultTolerant()
+    .skip(IllegalArgumentException.class)
+    .skipLimit(3)
+    .build();
 ```
 
-The format for the transaction attribute specification is given in
-the Spring Core documentation (e.g. see the Javadocs for
-[TransactionAttributeEditor](https://docs.spring.io/spring/docs/current/javadoc-api/org/springframework/transaction/interceptor/TransactionAttributeEditor.html)).
+The job completes and the step execution reports one skipped item, in the
+read, process or write phase depending on the sample. The sample prints the
+items as they are read, processed and written, which shows the behavior in each
+case (see the [Chunk Scanning Sample](#chunk-scanning-sample) for the write
+phase).
+
+You can run the samples from the command line as follows:
+
+```
+$>cd spring-batch-samples
+$>../mvnw -Dtest=SkipSampleFunctionalTests#testSkippableExceptionDuringRead test
+$>../mvnw -Dtest=SkipSampleFunctionalTests#testSkippableExceptionDuringProcess test
+$>../mvnw -Dtest=SkipSampleFunctionalTests#testSkippableExceptionDuringWrite test
+```
 
 ### Chunk Scanning Sample
 
@@ -571,7 +647,9 @@ The sample consists of two jobs:
 * `job1` : Composed of two tasklets that print `hello` and `world`
 * `job2` : Composed of single chunk-oriented step that reads and writes a random number of items
 
-These two jobs are run repeatedly at regular intervals and might fail randomly for demonstration purposes.
+These two jobs are run repeatedly at regular intervals and might fail randomly for demonstration purposes
+(you may also see an occasional lock or serialization error from the embedded database in the logs of
+the application).
 
 This sample requires [docker compose](https://docs.docker.com/compose/) to start the monitoring stack.
 To run the sample, please follow these steps:
@@ -591,12 +669,21 @@ Once started, you need to [configure Prometheus as data source in Grafana](https
 and import the ready-to-use dashboard in `spring-batch-samples/src/main/resources/org/springframework/batch/samples/metrics/spring-batch-dashboard.json`.
 
 Finally, run the `org.springframework.batch.samples.metrics.BatchMetricsApplication`
-class without any argument to start the sample.
+class without any argument to start the sample. The application keeps running
+until you stop it (`Ctrl+C`). After a few seconds, you can check that metrics are pushed
+with `curl localhost:9091/metrics | grep spring_batch` or in the Prometheus UI
+at `http://localhost:9090`. When you are done, stop the monitoring stack with `docker-compose down`.
 
 ### MongoDB sample
 
-This sample is a showcase of MongoDB support in Spring Batch. It copies data from
-an input collection to an output collection using `MongoPagingItemReader` and `MongoItemWriter`.
+This sample is a showcase of MongoDB support in Spring Batch. It runs two jobs:
+
+* an insertion job, which copies data from an input collection (`person_in`) to an
+  output collection (`person_out`) using `MongoPagingItemReader` and `MongoItemWriter`
+* a deletion job, which removes the person named `foo3` from the output collection
+  (`MongoItemWriter` in `REMOVE` mode)
+
+The content of the output collection is printed after each job.
 
 To run the sample, you need to have a MongoDB server up and running on `localhost:27017` 
 (you can change these defaults in `mongodb-sample.properties`). If you use docker,
@@ -607,7 +694,8 @@ $>docker run --name mongodb --rm -d -p 27017:27017 mongo
 ```
 
 Once MongoDB is up and running, run the `org.springframework.batch.samples.mongodb.MongoDBSampleApp`
-class without any argument to start the sample.
+class without any argument to start the sample. The application exits when both jobs are finished.
+You can then stop the MongoDB container with `docker stop mongodb`.
 
 ### Remote step sample
 
@@ -622,12 +710,18 @@ $>docker-compose up -d
 ```
 
 Then, you need to start the worker application. You can do this by running the `org.springframework.batch.samples.remotestep.WorkerConfiguration` class without any argument.
+The worker keeps running until you press `Enter` in its console, so it needs an interactive
+console (it exits immediately if its standard input is closed, for example when it is started in the background).
+The JMS broker is embedded in the manager application, so until the manager is started the worker
+logs `Could not refresh JMS Connection for destination 'requests'` errors and retries: this is expected.
 
 Once the worker is up and running, you can start the manager application by running the `org.springframework.batch.samples.remotestep.ManagerConfiguration` class without any argument.
 
 You should see the manager application waiting for the worker step to finish, and the worker application processing the remote step.
 
-Once the remote step is finished, the manager application will complete the job.
+Once the remote step is finished, the manager application will complete the job. The worker is
+still running at that point (and logs connection errors again once the manager's broker is gone):
+press `Enter` in its console to stop it.
 
 You can stop the docker container running the database by executing:
 
@@ -643,6 +737,45 @@ The job in this sample is a single-step job that exports data from the `owners` 
 to a flat file named `owners.csv`.
 
 [PetClinic Sample](src/main/java/org/springframework/batch/samples/petclinic/README.md)
+
+### Job Step Sample
+
+This sample shows how to use a step to launch a (sub) job.
+
+[Job Step Sample](src/main/java/org/springframework/batch/samples/jobstep/README.md)
+
+### Mail Writer Sample
+
+This sample shows how to use the `SimpleMailMessageItemWriter` to send emails in a step.
+
+[Mail Writer Sample](src/main/java/org/springframework/batch/samples/mail/README.md)
+
+### Groovy Sample
+
+This sample shows how to adapt and use a Groovy script as a `Tasklet`.
+
+[Groovy Sample](src/main/java/org/springframework/batch/samples/misc/groovy/README.md)
+
+### Validation Sample
+
+This sample shows how to validate items with a `BeanValidatingItemProcessor` that filters
+invalid items.
+
+[Validation Sample](src/main/java/org/springframework/batch/samples/validation/README.md)
+
+### Virtual Threads Sample
+
+This sample shows how to use virtual threads in jobs: launching jobs, concurrent and parallel
+steps, asynchronous item processing, partitioned steps and system command tasklets.
+
+[Virtual Threads Sample](src/main/java/org/springframework/batch/samples/loom/README.md)
+
+### Graceful Shutdown Sample
+
+This sample shows how to implement a graceful shutdown of a running job
+when the application receives a termination signal.
+
+[Graceful Shutdown Sample](src/main/java/org/springframework/batch/samples/shutdown/README.md)
 
 ### Adhoc Loop and JMX Sample
 
