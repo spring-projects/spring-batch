@@ -124,7 +124,6 @@
 
 		<!-- samples dependencies -->
 		<spring-rabbit.version>${spring-amqp.version}</spring-rabbit.version>
-		<quartz.version>2.5.2</quartz.version>
 		<prometheus-metrics-exporter-pushgateway.version>1.10.0</prometheus-metrics-exporter-pushgateway.version>
 		<groovy.version>5.1.4</groovy.version>
 		<logback.version>1.6.8</logback.version>

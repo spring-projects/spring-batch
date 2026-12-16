@@ -40,7 +40,6 @@ Here is a list of samples with checks to indicate which features each one demons
 | [Local Partitioning Sample](#local-partitioning-sample)       |      |       |         |                   |               |            |            |              |                |       X        |           |
 | [Remote Partitioning Sample](#remote-partitioning-sample)     |      |       |         |                   |               |            |            |              |                |       X        |           |
 | [Remote Chunking Sample](#remote-chunking-sample)             |      |       |         |                   |               |            |            |              |                |       X        |           |
-| [Quartz Sample](#quartz-sample)                               |      |       |         |                   |       X       |            |            |              |                |                |           |
 | [Stop Restart Sample](#stop-restart-sample)                   |      |       |    X    |                   |               |            |            |              |                |                |           |
 | [Fail Restart Sample](#fail-restart-sample)                   |      |       |    X    |                   |               |            |            |              |                |                |           |
 | [Retry Sample](#retry-sample)                                 |      |   X   |         |                   |               |            |            |              |                |                |           |
@@ -426,13 +425,6 @@ The sample uses an embedded JMS broker as a communication middleware between the
 manager and workers. The usage of an embedded broker is only for simplicity's sake,
 the communication between the manager and workers is still done through JMS queues
 and Spring Integration channels and messages are sent over the wire through a TCP port.
-
-### Quartz Sample
-
-The goal is to demonstrate how to schedule job execution using
-Quartz scheduler.
-
-[Quartz Sample](src/main/java/org/springframework/batch/samples/misc/quartz/README.md)
 
 ### Retry Sample
 

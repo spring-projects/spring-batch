@@ -31,7 +31,7 @@ import org.springframework.util.Assert;
  * <p>
  * Command line launcher for registering jobs with a {@link JobRegistry}. Normally this
  * will be used in conjunction with an external trigger for the jobs registered, e.g. a
- * JMX MBean wrapper for a {@link JobLauncher}, or a Quartz trigger.
+ * JMX MBean wrapper for a {@link JobLauncher}.
  * </p>
  *
  * <p>
