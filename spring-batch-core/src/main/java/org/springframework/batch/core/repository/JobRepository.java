@@ -19,7 +19,9 @@ import org.jspecify.annotations.Nullable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -428,6 +430,25 @@ public interface JobRepository extends JobExplorer {
 		stepExecution.setExecutionContext(stepExecutionContext);
 		updateExecutionContext(stepExecution);
 		return stepExecution;
+	}
+
+	/**
+	 * Create {@link StepExecution}s for a given {@link JobExecution} and step names and
+	 * contexts. It's a batch version of
+	 * {@link #createStepExecution(String, JobExecution, ExecutionContext)} which executed
+	 * in a single transaction.
+	 * @param stepNameAndContexts the name and context of the step
+	 * @param jobExecution the job execution to which the step execution belongs
+	 * @return created {@link StepExecution}s
+	 * @see #createStepExecution(String, JobExecution, ExecutionContext)
+	 * @since 6.2
+	 */
+	default Set<StepExecution> createStepExecutions(Map<String, ExecutionContext> stepNameAndContexts,
+			JobExecution jobExecution) {
+		return stepNameAndContexts.entrySet()
+			.stream()
+			.map((entry) -> createStepExecution(entry.getKey(), jobExecution, entry.getValue()))
+			.collect(Collectors.toUnmodifiableSet());
 	}
 
 	/**

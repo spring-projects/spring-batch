@@ -6,11 +6,7 @@ package org.springframework.batch.core.partition.support;
 
 import org.springframework.batch.infrastructure.support.DatabaseType;
 import java.time.LocalDateTime;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,9 +27,7 @@ import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class SimpleStepExecutionSplitterTests {
 
@@ -43,6 +37,7 @@ class SimpleStepExecutionSplitterTests {
 
 	private StepExecution stepExecution;
 
+	@SuppressWarnings("removal")
 	@BeforeEach
 	void setUp() throws Exception {
 		step = new TaskletStep("step");
@@ -158,7 +153,7 @@ class SimpleStepExecutionSplitterTests {
 
 			@Override
 			public Collection<String> getPartitionNames(int gridSize) {
-				return Arrays.asList("foo");
+				return List.of("foo");
 			}
 
 		}
@@ -300,6 +295,22 @@ class SimpleStepExecutionSplitterTests {
 		// Only FAILED partition should restart, COMPLETED should be skipped
 		Set<StepExecution> restartSplit = provider.split(restartStepExecution, 2);
 		assertEquals(1, restartSplit.size());
+	}
+
+	@Test
+	void testSplitSavesAllPartitionsOrNone() {
+		Map<String, ExecutionContext> contexts = new LinkedHashMap<>();
+		contexts.put("partition0", new ExecutionContext(Map.of("foo", "bar")));
+		// not serializable
+		contexts.put("partition1", new ExecutionContext(Map.of("foo", new Object())));
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(jobRepository, step.getName(),
+				gridSize -> contexts);
+
+		assertThrows(IllegalArgumentException.class, () -> splitter.split(stepExecution, 2));
+
+		JobInstance jobInstance = stepExecution.getJobExecution().getJobInstance();
+		assertNull(jobRepository.getLastStepExecution(jobInstance, "step:partition0"));
+		assertNull(jobRepository.getLastStepExecution(jobInstance, "step:partition1"));
 	}
 
 	private StepExecution updateMixedStatus(Set<StepExecution> split, StepExecution stepExecution) throws Exception {

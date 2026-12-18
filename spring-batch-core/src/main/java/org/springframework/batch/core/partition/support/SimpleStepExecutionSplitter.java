@@ -7,6 +7,7 @@ package org.springframework.batch.core.partition.support;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
@@ -115,7 +116,7 @@ public class SimpleStepExecutionSplitter implements StepExecutionSplitter {
 		JobExecution jobExecution = stepExecution.getJobExecution();
 
 		Map<String, ExecutionContext> contexts = getContexts(stepExecution, gridSize);
-		Set<StepExecution> set = CollectionUtils.newHashSet(contexts.size());
+		Map<String, ExecutionContext> stepNameAndContexts = CollectionUtils.newLinkedHashMap(contexts.size());
 
 		for (Entry<String, ExecutionContext> context : contexts.entrySet()) {
 
@@ -124,23 +125,16 @@ public class SimpleStepExecutionSplitter implements StepExecutionSplitter {
 			StepExecution lastStepExecution = jobRepository.getLastStepExecution(jobExecution.getJobInstance(),
 					stepName);
 			if (lastStepExecution == null) { // fresh start
-				StepExecution currentStepExecution = jobRepository.createStepExecution(stepName, jobExecution,
-						context.getValue());
-				set.add(currentStepExecution);
+				stepNameAndContexts.put(stepName, context.getValue());
 			}
 			else { // restart
 				if (shouldStart(allowStartIfComplete, stepExecution, lastStepExecution)) {
-					StepExecution currentStepExecution = jobRepository.createStepExecution(stepName, jobExecution,
-							lastStepExecution.getExecutionContext());
-					set.add(currentStepExecution);
+					stepNameAndContexts.put(stepName, lastStepExecution.getExecutionContext());
 				}
 			}
 		}
 
-		Set<StepExecution> executions = CollectionUtils.newHashSet(set.size());
-		executions.addAll(set);
-
-		return executions;
+		return new HashSet<>(jobRepository.createStepExecutions(stepNameAndContexts, jobExecution));
 
 	}
 
