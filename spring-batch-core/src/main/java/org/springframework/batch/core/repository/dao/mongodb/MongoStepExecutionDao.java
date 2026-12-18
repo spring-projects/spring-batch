@@ -4,7 +4,6 @@
  */
 package org.springframework.batch.core.repository.dao.mongodb;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
@@ -195,9 +194,8 @@ public class MongoStepExecutionDao extends AbstractMongoBatchMetadataDao impleme
 		if (stepExecutionIds.isEmpty()) {
 			return 0;
 		}
-		List<BatchStatus> runningStatuses = Arrays.stream(BatchStatus.values()).filter(BatchStatus::isRunning).toList();
 		return this.mongoOperations.count(
-				query(where("stepExecutionId").in(stepExecutionIds).and("status").in(runningStatuses)),
+				query(where("stepExecutionId").in(stepExecutionIds).and("status").in(BatchStatus.runningStatuses())),
 				org.springframework.batch.core.repository.persistence.StepExecution.class,
 				getCollectionName(STEP_EXECUTIONS_COLLECTION_NAME));
 	}

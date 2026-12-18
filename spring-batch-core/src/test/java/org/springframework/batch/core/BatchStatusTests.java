@@ -13,6 +13,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -61,6 +62,16 @@ class BatchStatusTests {
 		assertTrue(BatchStatus.STARTED.isRunning());
 		assertTrue(BatchStatus.STARTING.isRunning());
 		assertTrue(BatchStatus.STOPPING.isRunning());
+	}
+
+	@Test
+	void testRunningStatuses() {
+		assertEquals(List.of(BatchStatus.STARTING, BatchStatus.STARTED, BatchStatus.STOPPING),
+				BatchStatus.runningStatuses());
+		for (BatchStatus status : BatchStatus.values()) {
+			assertEquals(status.isRunning(), BatchStatus.runningStatuses().contains(status),
+					"isRunning() and runningStatuses() disagree for " + status);
+		}
 	}
 
 	@Test
