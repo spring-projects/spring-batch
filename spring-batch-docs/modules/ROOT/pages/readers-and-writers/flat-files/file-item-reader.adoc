@@ -48,6 +48,21 @@ called twice.
 the input resource does not exist. Otherwise, it logs the problem and continues.
 |===============
 
+By default, the reader splits the input into lines on line endings. For files that do not
+use line endings, set a `BufferedReaderFactory` on the reader.
+`SimpleBinaryBufferedReaderFactory` splits records on a configurable delimiter, and
+`FixedLengthBufferedReaderFactory` splits them every fixed number of characters:
+
+[source, java]
+----
+FixedLengthBufferedReaderFactory factory = new FixedLengthBufferedReaderFactory();
+factory.setRecordLength(32);
+reader.setBufferedReaderFactory(factory);
+----
+
+A shorter record at the end of the file is returned as is, so the `LineTokenizer` reports
+it with its usual error message.
+
 [[lineMapper]]
 == `LineMapper`
 
@@ -657,4 +672,3 @@ The preceding example is almost identical to the one before it, except that
 `tokenizer.setStrict(false)` was called. This setting tells the tokenizer to not enforce
 line lengths when tokenizing the line. A `FieldSet` is now correctly created and
 returned. However, it contains only empty tokens for the remaining values.
-
