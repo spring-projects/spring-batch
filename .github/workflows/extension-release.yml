@@ -18,7 +18,7 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set Up JFrog CLI
-        uses: jfrog/setup-jfrog-cli@49e6499259d3300095fb184a0f6c137d1d56693b # v5.3.6
+        uses: jfrog/setup-jfrog-cli@6675b0cafba62cbd35fa7ea400b8add57b450719 # v5.3.7
         env:
           JF_ENV_SPRING: ${{ secrets.JF_ARTIFACTORY_SPRING }}
       - name: Download Release Artifacts
