@@ -20,7 +20,9 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.NullUnmarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.step.StepExecution;
@@ -81,13 +83,15 @@ public class MessageChannelPartitionHandler extends AbstractPartitionHandler imp
 
 	private static final Log logger = LogFactory.getLog(MessageChannelPartitionHandler.class);
 
+	@SuppressWarnings("NullAway.Init")
 	private MessagingTemplate messagingGateway;
 
+	@SuppressWarnings("NullAway.Init")
 	private String stepName;
 
 	private long pollInterval = 10000;
 
-	private JobRepository jobRepository;
+	private @Nullable JobRepository jobRepository;
 
 	private boolean pollRepositoryForResults;
 
@@ -96,7 +100,7 @@ public class MessageChannelPartitionHandler extends AbstractPartitionHandler imp
 	/**
 	 * subscribable channel for the replies
 	 */
-	private SubscribableChannel replyChannel;
+	private @Nullable SubscribableChannel replyChannel;
 
 	/**
 	 * Pending replies, keyed by correlation id (manager job execution id : step name), so
@@ -105,6 +109,7 @@ public class MessageChannelPartitionHandler extends AbstractPartitionHandler imp
 	 */
 	private final ConcurrentMap<String, BlockingQueue<Message<?>>> pendingReplies = new ConcurrentHashMap<>();
 
+	@SuppressWarnings("ConstantValue")
 	@Override
 	public void afterPropertiesSet() throws Exception {
 		Assert.state(stepName != null, "A step name must be provided for the remote workers.");
@@ -262,6 +267,7 @@ public class MessageChannelPartitionHandler extends AbstractPartitionHandler imp
 		}
 	}
 
+	@NullUnmarked
 	private Set<StepExecution> pollReplies(StepExecution managerStepExecution, final Set<StepExecution> split)
 			throws Exception {
 		Set<Long> partitionStepExecutionIds = split.stream().map(StepExecution::getId).collect(Collectors.toSet());
@@ -271,6 +277,8 @@ public class MessageChannelPartitionHandler extends AbstractPartitionHandler imp
 			// While workers are running, only count them: this avoids loading the whole
 			// object graph of the job execution (including the execution context of every
 			// step execution) at each poll.
+
+			Assert.state(jobRepository != null, "jobRepository must not be null");
 			if (countRunningSupported.get()) {
 				try {
 					long running = jobRepository.countRunningStepExecutions(partitionStepExecutionIds);
@@ -290,6 +298,7 @@ public class MessageChannelPartitionHandler extends AbstractPartitionHandler imp
 			}
 
 			JobExecution jobExecution = jobRepository.getJobExecution(managerStepExecution.getJobExecution().getId());
+			Assert.state(jobExecution != null, "jobExecution must not be null");
 			Set<StepExecution> finishedStepExecutions = jobExecution.getStepExecutions()
 				.stream()
 				.filter(stepExecution -> partitionStepExecutionIds.contains(stepExecution.getId()))
@@ -306,7 +315,7 @@ public class MessageChannelPartitionHandler extends AbstractPartitionHandler imp
 			return null;
 		};
 
-		Poller<Set<StepExecution>> poller = new DirectPoller<>(pollInterval);
+		Poller<@NonNull Set<StepExecution>> poller = new DirectPoller<>(pollInterval);
 		Future<Set<StepExecution>> resultsFuture = poller.poll(callback);
 
 		if (timeout >= 0) {
@@ -317,7 +326,7 @@ public class MessageChannelPartitionHandler extends AbstractPartitionHandler imp
 		}
 	}
 
-	@SuppressWarnings("unchecked")
+	@SuppressWarnings({ "unchecked", "NullAway" })
 	private Set<StepExecution> receiveReplies(String correlationId) throws InterruptedException {
 		BlockingQueue<Message<?>> queue = this.pendingReplies.get(correlationId);
 		long receiveTimeout = this.messagingGateway.getReceiveTimeout();
@@ -336,12 +345,14 @@ public class MessageChannelPartitionHandler extends AbstractPartitionHandler imp
 
 	private Message<StepExecutionRequest> createMessage(int sequenceNumber, int sequenceSize,
 			StepExecutionRequest stepExecutionRequest, String correlationId) {
-		return MessageBuilder.withPayload(stepExecutionRequest)
+		MessageBuilder<StepExecutionRequest> builder = MessageBuilder.withPayload(stepExecutionRequest)
 			.setSequenceNumber(sequenceNumber)
 			.setSequenceSize(sequenceSize)
-			.setCorrelationId(correlationId)
-			.setReplyChannel(replyChannel)
-			.build();
+			.setCorrelationId(correlationId);
+		if (replyChannel != null) {
+			builder.setReplyChannel(replyChannel);
+		}
+		return builder.build();
 	}
 
 }

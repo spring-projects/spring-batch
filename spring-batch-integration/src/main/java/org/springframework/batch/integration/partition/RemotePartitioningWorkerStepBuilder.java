@@ -7,7 +7,7 @@ package org.springframework.batch.integration.partition;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-
+import org.jspecify.annotations.Nullable;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.listener.StepExecutionListener;
@@ -61,12 +61,14 @@ public class RemotePartitioningWorkerStepBuilder extends StepBuilder {
 
 	private static final Log logger = LogFactory.getLog(RemotePartitioningWorkerStepBuilder.class);
 
+	@SuppressWarnings("NullAway.Init")
 	private MessageChannel inputChannel;
 
-	private MessageChannel outputChannel;
+	private @Nullable MessageChannel outputChannel;
 
-	private StepLocator stepLocator;
+	private @Nullable StepLocator stepLocator;
 
+	@SuppressWarnings("NullAway.Init")
 	private BeanFactory beanFactory;
 
 	/**

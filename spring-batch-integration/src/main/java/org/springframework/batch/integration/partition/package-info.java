@@ -10,7 +10,7 @@
  * @author Mahmoud Ben Hassine
  * @author Stefano Cordio
  */
-@NullUnmarked
+@NullMarked
 package org.springframework.batch.integration.partition;
 
-import org.jspecify.annotations.NullUnmarked;
+import org.jspecify.annotations.NullMarked;

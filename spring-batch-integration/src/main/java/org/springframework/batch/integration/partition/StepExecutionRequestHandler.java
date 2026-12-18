@@ -24,8 +24,10 @@ import org.springframework.integration.annotation.ServiceActivator;
 @MessageEndpoint
 public class StepExecutionRequestHandler {
 
+	@SuppressWarnings("NullAway.Init")
 	private JobRepository jobRepository;
 
+	@SuppressWarnings("NullAway.Init")
 	private StepLocator stepLocator;
 
 	/**

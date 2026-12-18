@@ -19,6 +19,7 @@ import org.springframework.beans.factory.BeanFactoryAware;
  */
 public class RemotePartitioningWorkerStepBuilderFactory implements BeanFactoryAware {
 
+	@SuppressWarnings("NullAway.Init")
 	private BeanFactory beanFactory;
 
 	final private JobRepository jobRepository;

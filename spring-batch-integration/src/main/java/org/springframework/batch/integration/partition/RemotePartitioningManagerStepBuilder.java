@@ -5,6 +5,7 @@
 
 package org.springframework.batch.integration.partition;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.listener.StepExecutionListener;
 import org.springframework.batch.core.partition.PartitionHandler;
@@ -52,13 +53,13 @@ public class RemotePartitioningManagerStepBuilder extends PartitionStepBuilder {
 
 	private static final long DEFAULT_TIMEOUT = -1L;
 
-	private MessagingTemplate messagingTemplate;
+	private @Nullable MessagingTemplate messagingTemplate;
 
-	private MessageChannel inputChannel;
+	private @Nullable MessageChannel inputChannel;
 
-	private MessageChannel outputChannel;
+	private @Nullable MessageChannel outputChannel;
 
-	private BeanFactory beanFactory;
+	private @Nullable BeanFactory beanFactory;
 
 	private long pollInterval = DEFAULT_POLL_INTERVAL;
 
@@ -185,6 +186,7 @@ public class RemotePartitioningManagerStepBuilder extends PartitionStepBuilder {
 			SubscribableChannel replies = new DirectChannel();
 			partitionHandler.setReplyChannel(replies);
 			if (this.beanFactory != null) {
+				Assert.state(this.inputChannel != null, "You must specify an inputChannel.");
 				StandardIntegrationFlow standardIntegrationFlow = IntegrationFlow.from(this.inputChannel)
 					.aggregate(aggregatorSpec -> aggregatorSpec.processor(partitionHandler))
 					.channel(replies)
