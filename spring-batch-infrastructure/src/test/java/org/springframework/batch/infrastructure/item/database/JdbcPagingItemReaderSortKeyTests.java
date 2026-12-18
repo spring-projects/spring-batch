@@ -109,6 +109,24 @@ class JdbcPagingItemReaderSortKeyTests {
 				Map.of("p.group_id", 0, "p.id", 1L));
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void restartWithAliasedSortKeys(boolean namedParameters) throws Exception {
+		Map<String, Order> sortKeys = new LinkedHashMap<>();
+		sortKeys.put("bucket", Order.ASCENDING);
+		sortKeys.put("item_id", Order.DESCENDING);
+
+		assertRestart("p.id AS item_id, p.group_id as bucket", sortKeys, namedParameters, List.of(2L, 1L),
+				List.of(4L, 3L, 5L), Map.of("bucket", 0, "item_id", 1L));
+	}
+
+	@Test
+	void restartWithAnAliasThatMatchesAnotherColumn() throws Exception {
+		// After the first page, comparing p.group_id to 2 would skip the remaining rows.
+		assertRestart("p.id AS GROUP_ID", Map.of("group_id", Order.ASCENDING), true, List.of(1L, 2L),
+				List.of(3L, 4L, 5L), Map.of("group_id", 2L));
+	}
+
 	@Test
 	void readWithSchemaQualifiedSortKey() throws Exception {
 		JdbcPagingItemReader<Long> reader = reader("id", "PUBLIC.records", Map.of("PUBLIC.records.id", Order.ASCENDING),

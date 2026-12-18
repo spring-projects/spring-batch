@@ -131,6 +131,11 @@ public abstract class AbstractSqlPagingQueryProvider implements PagingQueryProvi
 	 * matched against the result set column label as written, since a delimited
 	 * identifier is case sensitive, and spaces inside the quotes are kept.
 	 * <p>
+	 * For a select list of simple, unquoted column references, a sort key can be an
+	 * explicit {@code AS} alias. For example, given {@code p.id AS item_id}, the key
+	 * {@code item_id} orders the results, while the paging condition uses {@code p.id}
+	 * when the alias is out of scope.
+	 * <p>
 	 * When the query uses named parameters, a key that contains a character which is not
 	 * allowed in an unquoted parameter name (a quote character, for example) is bound
 	 * with the {@code :{...}} form. That form cannot carry the characters <code>{</code>,
