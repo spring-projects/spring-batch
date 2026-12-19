@@ -8,10 +8,12 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sql.DataSource;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +34,8 @@ import org.springframework.batch.core.step.builder.ChunkOrientedStepBuilder;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemReader;
 import org.springframework.batch.infrastructure.item.ItemStreamSupport;
+import org.springframework.batch.infrastructure.item.database.Order;
+import org.springframework.batch.infrastructure.item.database.builder.JdbcPagingItemReaderBuilder;
 import org.springframework.batch.infrastructure.item.support.AbstractItemCountingItemStreamItemReader;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -75,6 +79,12 @@ class ChunkOrientedStepScanModeRestartIntegrationTests {
 	 */
 	private static final Set<String> TRANSIENT_READ_FAILURES = ConcurrentHashMap.newKeySet();
 
+	/**
+	 * Items whose page query fails with a transient exception, once per occurrence in
+	 * this list. The paging reader does not move past a page that could not be read.
+	 */
+	private static final List<String> PAGE_QUERY_FAILURES = new CopyOnWriteArrayList<>();
+
 	/** Items of the read skips reported to the skip listener. */
 	private static final List<String> REPORTED_READ_SKIPS = new CopyOnWriteArrayList<>();
 
@@ -99,6 +109,7 @@ class ChunkOrientedStepScanModeRestartIntegrationTests {
 		READ_FAILURES.clear();
 		NON_SKIPPABLE_READ_FAILURES.clear();
 		TRANSIENT_READ_FAILURES.clear();
+		PAGE_QUERY_FAILURES.clear();
 		REPORTED_READ_SKIPS.clear();
 		REPORTED_WRITE_SKIPS.clear();
 		STOP_AFTER_WRITE_SKIPS.clear();
@@ -176,6 +187,28 @@ class ChunkOrientedStepScanModeRestartIntegrationTests {
 	}
 
 	@Test
+	void testRestartAfterFailureDuringScanOfAChunkWithAReadSkipFromAReaderThatDoesNotCountItems() throws Exception {
+		// given: same as above, but the reader moves past 2 without exposing an item
+		// count
+		READ_FAILURES.add("2");
+		SKIPPABLE_WRITE_FAILURES.addAll(Set.of("3", "5"));
+		ApplicationContext context = new AnnotationConfigApplicationContext(TestConfiguration.class,
+				NonCountingReadSkipStepConfiguration.class);
+
+		// when
+		JobExecution firstExecution = start(context);
+		List<String> deliveredBeforeRestart = deliveredItems(context);
+		SKIPPABLE_WRITE_FAILURES.clear();
+		JobExecution secondExecution = restart(context, firstExecution);
+
+		// then: the skipped read is still replayed, so the restart resumes with 5
+		assertEquals(BatchStatus.FAILED, firstExecution.getStatus());
+		assertEquals(List.of("1", "4"), deliveredBeforeRestart);
+		assertEquals(BatchStatus.COMPLETED, secondExecution.getStatus());
+		assertEquals(List.of("1", "4", "5", "6"), deliveredItems(context));
+	}
+
+	@Test
 	void testRestartAfterFailureDuringScanOfAChunkWithARetriedRead() throws Exception {
 		// given: same as the first test, but the first attempt to read 2 fails with a
 		// transient exception that does not move the reader past 2, and the read is
@@ -196,6 +229,109 @@ class ChunkOrientedStepScanModeRestartIntegrationTests {
 		assertEquals(List.of("1", "3"), deliveredBeforeRestart);
 		assertEquals(BatchStatus.COMPLETED, secondExecution.getStatus());
 		assertEquals(List.of("1", "3", "4", "5"), deliveredItems(context));
+	}
+
+	@Test
+	void testRestartAfterFailureDuringScanOfAChunkWithASkippedPageQuery() throws Exception {
+		// given: items 1 to 6 are read by a paging reader in chunks of 6 reads. The
+		// query of the first page fails twice, so the read is retried and then skipped
+		// without moving the reader. The chunk is then 1 to 5, and the scan writes 1 and
+		// 2, skips 3 and fails the step on 4
+		PAGE_QUERY_FAILURES.addAll(List.of("1", "1"));
+		SKIPPABLE_WRITE_FAILURES.add("3");
+		NON_SKIPPABLE_WRITE_FAILURES.add("4");
+		ApplicationContext context = new AnnotationConfigApplicationContext(TestConfiguration.class,
+				PagingReaderStepConfiguration.class);
+
+		// when
+		JobExecution firstExecution = start(context);
+		List<String> deliveredBeforeRestart = deliveredItems(context);
+		SKIPPABLE_WRITE_FAILURES.clear();
+		NON_SKIPPABLE_WRITE_FAILURES.clear();
+		JobExecution secondExecution = restart(context, firstExecution);
+
+		// then: the skipped read takes no place in the offset, so the restart resumes
+		// with 4
+		assertEquals(BatchStatus.FAILED, firstExecution.getStatus());
+		assertEquals(1, firstExecution.getStepExecutions().iterator().next().getReadSkipCount());
+		assertEquals(List.of("1", "2"), deliveredBeforeRestart);
+		assertEquals(BatchStatus.COMPLETED, secondExecution.getStatus());
+		assertEquals(List.of("1", "2", "4", "5", "6"), deliveredItems(context));
+	}
+
+	@Test
+	void testRestartAfterFailureDuringScanOfAChunkWithASkippedPageQueryInTheMiddle() throws Exception {
+		// given: same as above, but the query of the second page (4 to 6) fails twice.
+		// The chunk is then 1 to 5, and the scan writes 1 to 3, skips 4 and fails the
+		// step on 5
+		PAGE_QUERY_FAILURES.addAll(List.of("4", "4"));
+		SKIPPABLE_WRITE_FAILURES.add("4");
+		NON_SKIPPABLE_WRITE_FAILURES.add("5");
+		ApplicationContext context = new AnnotationConfigApplicationContext(TestConfiguration.class,
+				PagingReaderStepConfiguration.class);
+
+		// when
+		JobExecution firstExecution = start(context);
+		List<String> deliveredBeforeRestart = deliveredItems(context);
+		SKIPPABLE_WRITE_FAILURES.clear();
+		NON_SKIPPABLE_WRITE_FAILURES.clear();
+		JobExecution secondExecution = restart(context, firstExecution);
+
+		// then
+		assertEquals(BatchStatus.FAILED, firstExecution.getStatus());
+		assertEquals(List.of("1", "2", "3"), deliveredBeforeRestart);
+		assertEquals(BatchStatus.COMPLETED, secondExecution.getStatus());
+		assertEquals(List.of("1", "2", "3", "5", "6"), deliveredItems(context));
+	}
+
+	@Test
+	void testRestartAfterFailureDuringScanOfAChunkWithASkippedPageQueryInConcurrentMode() throws Exception {
+		// given: same as the first paging test, with concurrent item processing
+		PAGE_QUERY_FAILURES.addAll(List.of("1", "1"));
+		SKIPPABLE_WRITE_FAILURES.add("3");
+		NON_SKIPPABLE_WRITE_FAILURES.add("4");
+		ApplicationContext context = new AnnotationConfigApplicationContext(TestConfiguration.class,
+				ConcurrentPagingReaderStepConfiguration.class);
+
+		// when
+		JobExecution firstExecution = start(context);
+		SKIPPABLE_WRITE_FAILURES.clear();
+		NON_SKIPPABLE_WRITE_FAILURES.clear();
+		JobExecution secondExecution = restart(context, firstExecution);
+
+		// then
+		assertEquals(BatchStatus.FAILED, firstExecution.getStatus());
+		assertEquals(BatchStatus.COMPLETED, secondExecution.getStatus());
+		assertEquals(List.of("1", "2", "4", "5", "6"), deliveredItems(context));
+	}
+
+	@Test
+	void testRestartFailsWhenAReplayedPageQueryIsSkippedWithoutMovingTheReader() throws Exception {
+		// given: in the chunk [1..6] read by a paging reader, the scan writes 1 and 2,
+		// skips 3 and fails the step on 4. On restart, the query of the first page fails
+		// twice during replay with a skippable exception that leaves the item count
+		// unchanged
+		SKIPPABLE_WRITE_FAILURES.add("3");
+		NON_SKIPPABLE_WRITE_FAILURES.add("4");
+		ApplicationContext context = new AnnotationConfigApplicationContext(TestConfiguration.class,
+				PagingReaderStepConfiguration.class);
+		JobExecution firstExecution = start(context);
+		SKIPPABLE_WRITE_FAILURES.clear();
+		NON_SKIPPABLE_WRITE_FAILURES.clear();
+		PAGE_QUERY_FAILURES.addAll(List.of("1", "1"));
+
+		// when
+		JobExecution secondExecution = restart(context, firstExecution);
+
+		// then: the replay cannot position the reader, so the restart fails without
+		// writing anything, in particular not the skipped item 3
+		assertEquals(BatchStatus.FAILED, firstExecution.getStatus());
+		assertEquals(BatchStatus.FAILED, secondExecution.getStatus());
+		assertEquals(List.of("1", "2"), deliveredItems(context));
+		// and the next restart resumes with 4
+		JobExecution thirdExecution = restart(context, secondExecution);
+		assertEquals(BatchStatus.COMPLETED, thirdExecution.getStatus());
+		assertEquals(List.of("1", "2", "4", "5", "6"), deliveredItems(context));
 	}
 
 	@Test
@@ -612,6 +748,40 @@ class ChunkOrientedStepScanModeRestartIntegrationTests {
 			});
 	}
 
+	/*
+	 * Items 1 to 6, read by a paging reader with a page size of 3, in chunks of 6 reads.
+	 * A failed page query is retried once and is a skippable read failure.
+	 */
+	private static ChunkOrientedStepBuilder<String, String> pagingReaderStepBuilder(JobRepository jobRepository,
+			JdbcTransactionManager transactionManager, JdbcTemplate jdbcTemplate, DataSource dataSource)
+			throws Exception {
+		jdbcTemplate.execute("CREATE TABLE source_item (item_number VARCHAR(255) PRIMARY KEY)");
+		for (String item : List.of("1", "2", "3", "4", "5", "6")) {
+			jdbcTemplate.update("INSERT INTO source_item (item_number) VALUES (?)", item);
+		}
+		ItemReader<String> reader = new JdbcPagingItemReaderBuilder<String>().name("pagingItemReader")
+			.dataSource(dataSource)
+			.selectClause("SELECT item_number")
+			.fromClause("FROM source_item")
+			.sortKeys(Map.of("item_number", Order.ASCENDING))
+			.rowMapper((resultSet, rowNum) -> {
+				String item = resultSet.getString(1);
+				if (PAGE_QUERY_FAILURES.remove(item)) {
+					throw new TransientDataAccessResourceException("Simulated page query error for item: " + item);
+				}
+				return item;
+			})
+			.pageSize(3)
+			.build();
+		return stepBuilder(jobRepository, transactionManager, jdbcTemplate, reader, 6, 2)
+			.skip(TransientDataAccessResourceException.class)
+			.retryPolicy(RetryPolicy.builder()
+				.includes(TransientDataAccessResourceException.class)
+				.maxRetries(1)
+				.delay(Duration.ZERO)
+				.build());
+	}
+
 	/**
 	 * A restartable reader that saves the number of items read in the execution context,
 	 * like most readers provided by Spring Batch, and fails on the items in
@@ -694,6 +864,45 @@ class ChunkOrientedStepScanModeRestartIntegrationTests {
 	}
 
 	/**
+	 * A restartable reader that saves its position without exposing an item count, and
+	 * fails on the items in {@link #READ_FAILURES} after moving past them.
+	 */
+	static class NonCountingItemReader extends ItemStreamSupport implements ItemReader<String> {
+
+		private final List<String> items;
+
+		private int position;
+
+		NonCountingItemReader(List<String> items) {
+			this.items = items;
+			setName("nonCountingItemReader");
+		}
+
+		@Override
+		public void open(ExecutionContext executionContext) {
+			this.position = executionContext.getInt(getExecutionContextKey("position"), 0);
+		}
+
+		@Override
+		public void update(ExecutionContext executionContext) {
+			executionContext.putInt(getExecutionContextKey("position"), this.position);
+		}
+
+		@Override
+		public synchronized @Nullable String read() {
+			if (this.position >= this.items.size()) {
+				return null;
+			}
+			String item = this.items.get(this.position++);
+			if (READ_FAILURES.contains(item)) {
+				throw new IllegalStateException("Simulated read error for item: " + item);
+			}
+			return item;
+		}
+
+	}
+
+	/**
 	 * A reader that does not save its state: on open, it reads the items that are not
 	 * delivered yet, like a reader relying on a process indicator.
 	 */
@@ -769,6 +978,30 @@ class ChunkOrientedStepScanModeRestartIntegrationTests {
 	}
 
 	@Configuration
+	static class PagingReaderStepConfiguration {
+
+		@Bean
+		public Step step(JobRepository jobRepository, JdbcTransactionManager transactionManager,
+				JdbcTemplate jdbcTemplate, DataSource dataSource) throws Exception {
+			return pagingReaderStepBuilder(jobRepository, transactionManager, jdbcTemplate, dataSource).build();
+		}
+
+	}
+
+	@Configuration
+	static class ConcurrentPagingReaderStepConfiguration {
+
+		@Bean
+		public Step step(JobRepository jobRepository, JdbcTransactionManager transactionManager,
+				JdbcTemplate jdbcTemplate, DataSource dataSource) throws Exception {
+			return pagingReaderStepBuilder(jobRepository, transactionManager, jdbcTemplate, dataSource)
+				.taskExecutor(new SimpleAsyncTaskExecutor())
+				.build();
+		}
+
+	}
+
+	@Configuration
 	static class ProcessIndicatorStepConfiguration {
 
 		@Bean
@@ -835,6 +1068,19 @@ class ChunkOrientedStepScanModeRestartIntegrationTests {
 						REPORTED_READ_SKIPS.add(t.getMessage().substring(t.getMessage().lastIndexOf(' ') + 1));
 					}
 				})
+				.build();
+		}
+
+	}
+
+	@Configuration
+	static class NonCountingReadSkipStepConfiguration {
+
+		@Bean
+		public Step step(JobRepository jobRepository, JdbcTransactionManager transactionManager,
+				JdbcTemplate jdbcTemplate) {
+			return stepBuilder(jobRepository, transactionManager, jdbcTemplate,
+					new NonCountingItemReader(List.of("1", "2", "3", "4", "5", "6")), 6, 2)
 				.build();
 		}
 
