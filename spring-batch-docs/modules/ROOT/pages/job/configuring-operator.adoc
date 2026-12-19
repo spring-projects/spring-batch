@@ -5,8 +5,8 @@ The most basic implementation of the `JobOperator` interface is the `TaskExecuto
 It requires only one dependency: a `JobRepository`. All other dependencies like `JobRegistry`,
 `MeterRegistry`, `TransactionManager`, etc are optional. Spring Batch provides a factory bean
 to simplify the configuration of this operator: `JobOperatorFactoryBean`. This factory bean
-creates a transactional proxy around the `TaskExecutorJobOperator` to ensure that all its public methods
-are executed within a transaction.
+creates a transactional proxy around the `TaskExecutorJobOperator` to ensure that its `stop`, `abandon`
+and `recover` methods are executed within a transaction.
 
 [tabs]
 ====

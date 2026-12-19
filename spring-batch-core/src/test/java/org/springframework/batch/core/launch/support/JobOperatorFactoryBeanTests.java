@@ -10,8 +10,12 @@ import org.mockito.Mockito;
 
 import org.springframework.aop.Advisor;
 import org.springframework.aop.framework.Advised;
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.configuration.JobRegistry;
 import org.springframework.batch.core.converter.JobParametersConverter;
+import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.job.JobInstance;
+import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.infrastructure.support.transaction.ResourcelessTransactionManager;
@@ -94,6 +98,32 @@ class JobOperatorFactoryBeanTests {
 		Assertions.assertEquals(transactionAttributeSource,
 				getTransactionAttributesSourceSetOnJobOperator(jobOperator));
 
+	}
+
+	@Test // GH-5722
+	public void testDefaultTransactionAttributes() throws Exception {
+		// given
+		JobOperatorFactoryBean jobOperatorFactoryBean = new JobOperatorFactoryBean();
+		jobOperatorFactoryBean.setTransactionManager(this.transactionManager);
+		jobOperatorFactoryBean.setJobRegistry(this.jobRegistry);
+		jobOperatorFactoryBean.setJobRepository(this.jobRepository);
+		jobOperatorFactoryBean.setJobParametersConverter(this.jobParametersConverter);
+		jobOperatorFactoryBean.afterPropertiesSet();
+		JobOperator jobOperator = jobOperatorFactoryBean.getObject();
+
+		// when
+		jobOperator.stop(createJobExecution(BatchStatus.STARTED));
+		jobOperator.abandon(createJobExecution(BatchStatus.STOPPED));
+		jobOperator.recover(createJobExecution(BatchStatus.STARTED));
+
+		// then
+		Mockito.verify(this.transactionManager, Mockito.times(3)).getTransaction(Mockito.any());
+	}
+
+	private JobExecution createJobExecution(BatchStatus status) {
+		JobExecution jobExecution = new JobExecution(1L, new JobInstance(1L, "job"), new JobParameters());
+		jobExecution.setStatus(status);
+		return jobExecution;
 	}
 
 	private PlatformTransactionManager getTransactionManagerSetOnJobOperator(JobOperator jobOperator) {
