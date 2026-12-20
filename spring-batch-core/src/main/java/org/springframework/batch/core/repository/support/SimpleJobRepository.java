@@ -73,6 +73,11 @@ public class SimpleJobRepository extends SimpleJobExplorer implements JobReposit
 	}
 
 	@Override
+	public List<JobInstance> findJobInstances(String jobName, BatchStatus status, int start, int count) {
+		return this.jobInstanceDao.findJobInstances(jobName, status, start, count);
+	}
+
+	@Override
 	public @Nullable StepExecution getStepExecution(long executionId) {
 		StepExecution stepExecution = this.stepExecutionDao.getStepExecution(executionId);
 		if (stepExecution != null) {

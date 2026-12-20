@@ -9,6 +9,7 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.DefaultJobKeyGenerator;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
@@ -20,6 +21,8 @@ import org.springframework.batch.core.repository.dao.JobInstanceDao;
 import org.springframework.batch.core.repository.persistence.converter.JobInstanceConverter;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoOperations;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
+import org.springframework.data.mongodb.core.aggregation.LookupOperation;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.jdbc.support.incrementer.DataFieldMaxValueIncrementer;
 import org.springframework.util.Assert;
@@ -127,6 +130,32 @@ public class MongoJobInstanceDao extends AbstractMongoBatchMetadataDao implement
 		return this.mongoOperations
 			.find(query, org.springframework.batch.core.repository.persistence.JobInstance.class,
 					getCollectionName(COLLECTION_NAME))
+			.stream()
+			.map(this.jobInstanceConverter::toJobInstance)
+			.toList();
+	}
+
+	@Override
+	public List<JobInstance> findJobInstances(String jobName, BatchStatus status, int start, int count) {
+		Assert.isTrue(start >= 0, "start must be non-negative");
+		Assert.isTrue(count >= 0, "count must be non-negative");
+		if (count == 0) {
+			return List.of();
+		}
+		LookupOperation latestExecution = LookupOperation.newLookup()
+			.from(getCollectionName("JOB_EXECUTION"))
+			.localField("jobInstanceId")
+			.foreignField("jobInstanceId")
+			.pipeline(Aggregation.sort(Sort.Direction.DESC, "jobExecutionId"), Aggregation.limit(1))
+			.as("latestExecution");
+		Aggregation aggregation = Aggregation.newAggregation(Aggregation.match(where("jobName").is(jobName)),
+				latestExecution, Aggregation.match(where("latestExecution.status").is(status.name())),
+				Aggregation.sort(Sort.Direction.DESC, "jobInstanceId"), Aggregation.skip((long) start),
+				Aggregation.limit(count));
+		return this.mongoOperations
+			.aggregate(aggregation, getCollectionName(COLLECTION_NAME),
+					org.springframework.batch.core.repository.persistence.JobInstance.class)
+			.getMappedResults()
 			.stream()
 			.map(this.jobInstanceConverter::toJobInstance)
 			.toList();

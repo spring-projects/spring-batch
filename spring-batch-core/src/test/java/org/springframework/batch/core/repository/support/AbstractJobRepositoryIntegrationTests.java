@@ -50,6 +50,40 @@ abstract class AbstractJobRepositoryIntegrationTests {
 
 	private JobParameters jobParameters = new JobParameters();
 
+	@Test
+	void testFindJobInstancesByLatestExecutionStatus() {
+		String jobName = "statusQuery";
+		JobInstance oldest = createInstanceWithStatus(jobName, 1, BatchStatus.FAILED);
+		JobInstance newestFailure = createInstanceWithStatus(jobName, 2, BatchStatus.FAILED);
+		JobInstance restarted = createInstanceWithStatus(jobName, 3, BatchStatus.FAILED);
+		JobParameters parameters = new JobParametersBuilder().addLong("run", 3L).toJobParameters();
+		JobExecution latest = jobRepository.createJobExecution(restarted, parameters, new ExecutionContext());
+		latest.setStatus(BatchStatus.COMPLETED);
+		jobRepository.update(latest);
+		createInstanceWithStatus("anotherJob", 1, BatchStatus.FAILED);
+		jobRepository.createJobInstance(jobName, new JobParameters());
+
+		assertEquals(List.of(newestFailure, oldest), jobRepository.findJobInstances(jobName, BatchStatus.FAILED, 0, 2));
+		assertEquals(List.of(newestFailure), jobRepository.findJobInstances(jobName, BatchStatus.FAILED, 0, 1));
+		assertEquals(List.of(oldest), jobRepository.findJobInstances(jobName, BatchStatus.FAILED, 1, 1));
+		assertEquals(List.of(restarted), jobRepository.findJobInstances(jobName, BatchStatus.COMPLETED, 0, 2));
+		assertTrue(jobRepository.findJobInstances(jobName, BatchStatus.FAILED, 2, 1).isEmpty());
+		assertTrue(jobRepository.findJobInstances(jobName, BatchStatus.FAILED, 0, 0).isEmpty());
+		assertThrows(IllegalArgumentException.class,
+				() -> jobRepository.findJobInstances(jobName, BatchStatus.FAILED, -1, 1));
+		assertThrows(IllegalArgumentException.class,
+				() -> jobRepository.findJobInstances(jobName, BatchStatus.FAILED, 0, -1));
+	}
+
+	private JobInstance createInstanceWithStatus(String jobName, long run, BatchStatus status) {
+		JobParameters parameters = new JobParametersBuilder().addLong("run", run).toJobParameters();
+		JobInstance instance = jobRepository.createJobInstance(jobName, parameters);
+		JobExecution execution = jobRepository.createJobExecution(instance, parameters, new ExecutionContext());
+		execution.setStatus(status);
+		jobRepository.update(execution);
+		return instance;
+	}
+
 	/*
 	 * Create two job executions for same job+parameters tuple. Check both executions
 	 * belong to the same job instance and job.

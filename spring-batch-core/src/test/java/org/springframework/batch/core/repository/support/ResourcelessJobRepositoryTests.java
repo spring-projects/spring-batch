@@ -69,6 +69,20 @@ class ResourcelessJobRepositoryTests {
 	}
 
 	@Test
+	void findJobInstancesUsesExecutionOfCurrentInstance() {
+		JobParameters parameters = new JobParameters();
+		JobInstance first = jobRepository.createJobInstance("first", parameters);
+		JobExecution execution = jobRepository.createJobExecution(first, parameters, new ExecutionContext());
+		execution.setStatus(BatchStatus.FAILED);
+
+		assertEquals(List.of(first), jobRepository.findJobInstances("first", BatchStatus.FAILED, 0, 1));
+		jobRepository.createJobInstance("second", parameters);
+		assertTrue(jobRepository.findJobInstances("second", BatchStatus.FAILED, 0, 1).isEmpty());
+		assertThrows(IllegalArgumentException.class,
+				() -> jobRepository.findJobInstances("second", BatchStatus.FAILED, -1, 1));
+	}
+
+	@Test
 	void getLastJobExecution() {
 		// given
 		String jobName = "job";

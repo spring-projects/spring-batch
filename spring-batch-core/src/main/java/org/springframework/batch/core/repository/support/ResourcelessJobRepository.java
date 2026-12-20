@@ -19,6 +19,7 @@ import org.springframework.batch.core.job.JobKeyGenerator;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.launch.NoSuchJobException;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
+import org.springframework.util.Assert;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.infrastructure.support.transaction.ResourcelessTransactionManager;
@@ -120,6 +121,18 @@ public class ResourcelessJobRepository implements JobRepository {
 			return Collections.emptyList();
 		}
 		return List.of(this.jobInstance);
+	}
+
+	@Override
+	public List<JobInstance> findJobInstances(String jobName, BatchStatus status, int start, int count) {
+		Assert.isTrue(start >= 0, "start must be non-negative");
+		Assert.isTrue(count >= 0, "count must be non-negative");
+		if (start == 0 && count > 0 && this.jobInstance != null && this.jobExecution != null
+				&& this.jobExecution.getJobInstance() == this.jobInstance
+				&& this.jobInstance.getJobName().equals(jobName) && this.jobExecution.getStatus() == status) {
+			return List.of(this.jobInstance);
+		}
+		return List.of();
 	}
 
 	@Override
