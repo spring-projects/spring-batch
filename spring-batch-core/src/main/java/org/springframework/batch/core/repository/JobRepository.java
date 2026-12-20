@@ -92,6 +92,23 @@ public interface JobRepository extends JobExplorer {
 	}
 
 	/**
+	 * Find job instances whose latest execution has the given status, ordered by
+	 * descending instance ID. The latest execution is the one with the highest ID.
+	 * @param jobName the exact job name
+	 * @param status the status of the latest execution
+	 * @param start the zero-based offset among matching instances
+	 * @param count the maximum number of instances to return
+	 * @return the matching page
+	 * @throws IllegalArgumentException if the offset or count is negative
+	 * @throws UnsupportedOperationException if the implementation does not support this
+	 * operation
+	 * @since 6.1.2
+	 */
+	default List<JobInstance> findJobInstances(String jobName, BatchStatus status, int start, int count) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * @param jobInstanceId The ID for the {@link JobInstance} to obtain.
 	 * @return the {@code JobInstance} that has this ID, or {@code null} if not found.
 	 */

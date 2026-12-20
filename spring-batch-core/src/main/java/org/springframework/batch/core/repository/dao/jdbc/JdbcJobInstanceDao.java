@@ -11,6 +11,7 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.DefaultJobKeyGenerator;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
@@ -102,6 +103,16 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 			FROM %PREFIX%JOB_INSTANCE
 			WHERE JOB_NAME LIKE :jobName
 			ORDER BY JOB_INSTANCE_ID DESC
+			""";
+
+	private static final String FIND_JOB_INSTANCES_BY_STATUS = """
+			SELECT I.JOB_INSTANCE_ID, I.JOB_NAME
+			FROM %PREFIX%JOB_INSTANCE I
+			JOIN %PREFIX%JOB_EXECUTION E ON E.JOB_INSTANCE_ID = I.JOB_INSTANCE_ID
+			WHERE I.JOB_NAME = :jobName AND E.STATUS = :status
+			AND E.JOB_EXECUTION_ID = (SELECT MAX(LATEST.JOB_EXECUTION_ID)
+				FROM %PREFIX%JOB_EXECUTION LATEST WHERE LATEST.JOB_INSTANCE_ID = I.JOB_INSTANCE_ID)
+			ORDER BY I.JOB_INSTANCE_ID DESC
 			""";
 
 	private static final String FIND_JOB_INSTANCES_BY_JOB_NAME = """
@@ -209,8 +220,27 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 
 	@Override
 	public List<JobInstance> getJobInstances(String jobName, final int start, final int count) {
+		if (jobName.contains(STAR_WILDCARD)) {
+			jobName = jobName.replaceAll("\\" + STAR_WILDCARD, SQL_WILDCARD);
+		}
 
-		ResultSetExtractor<List<JobInstance>> extractor = new ResultSetExtractor<>() {
+		return getJdbcClient().sql(getQuery(FIND_LAST_JOBS_BY_NAME))
+			.param("jobName", jobName)
+			.query(jobInstancePage(start, start + count));
+	}
+
+	@Override
+	public List<JobInstance> findJobInstances(String jobName, BatchStatus status, int start, int count) {
+		Assert.isTrue(start >= 0, "start must be non-negative");
+		Assert.isTrue(count >= 0, "count must be non-negative");
+		return getJdbcClient().sql(getQuery(FIND_JOB_INSTANCES_BY_STATUS))
+			.param("jobName", jobName)
+			.param("status", status.name())
+			.query(jobInstancePage(start, (long) start + count));
+	}
+
+	private ResultSetExtractor<List<JobInstance>> jobInstancePage(int start, long end) {
+		return new ResultSetExtractor<>() {
 
 			private final List<JobInstance> list = new ArrayList<>();
 
@@ -220,7 +250,7 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 				while (rowNum < start && rs.next()) {
 					rowNum++;
 				}
-				while (rowNum < start + count && rs.next()) {
+				while (rowNum < end && rs.next()) {
 					RowMapper<JobInstance> rowMapper = new JobInstanceRowMapper();
 					list.add(rowMapper.mapRow(rs, rowNum));
 					rowNum++;
@@ -229,12 +259,6 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 			}
 
 		};
-
-		if (jobName.contains(STAR_WILDCARD)) {
-			jobName = jobName.replaceAll("\\" + STAR_WILDCARD, SQL_WILDCARD);
-		}
-
-		return getJdbcClient().sql(getQuery(FIND_LAST_JOBS_BY_NAME)).param("jobName", jobName).query(extractor);
 	}
 
 	/**

@@ -7,6 +7,7 @@ package org.springframework.batch.core.repository.dao;
 
 import java.util.List;
 
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParameters;
@@ -87,6 +88,23 @@ public interface JobInstanceDao {
 	 */
 	default List<JobInstance> getJobInstances(String jobName) {
 		return getJobInstanceIds(jobName).stream().map(jobInstanceId -> getJobInstance(jobInstanceId)).toList();
+	}
+
+	/**
+	 * Find job instances whose latest execution has the given status, ordered by
+	 * descending instance ID. The latest execution is the one with the highest ID.
+	 * @param jobName the exact job name
+	 * @param status the status of the latest execution
+	 * @param start the zero-based offset among matching instances
+	 * @param count the maximum number of instances to return
+	 * @return the matching page
+	 * @throws IllegalArgumentException if the offset or count is negative
+	 * @throws UnsupportedOperationException if the implementation does not support this
+	 * operation
+	 * @since 6.1.2
+	 */
+	default List<JobInstance> findJobInstances(String jobName, BatchStatus status, int start, int count) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**
