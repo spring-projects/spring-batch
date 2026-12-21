@@ -58,8 +58,8 @@ The following example transforms a file into a `JobLaunchRequest`:
 ----
 package io.spring.sbi;
 
-import org.springframework.batch.core.Job;
-import org.springframework.batch.core.JobParametersBuilder;
+import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.integration.launch.JobLaunchRequest;
 import org.springframework.integration.annotation.Transformer;
 import org.springframework.messaging.Message;
@@ -114,10 +114,9 @@ instance is returned depends on the provided
 immediately. You can then take the `id` of
 `JobExecution` instance
 (with `JobExecution.getJobInstanceId()`) and query the
-`JobRepository` for the job's updated status
-using the `JobExplorer`. For more
+`JobRepository` for the job's updated status. For more
 information, see
-xref:job/advanced-meta-data.adoc#queryingRepository[Querying the Repository].
+xref:domain.adoc#jobrepository[JobRepository].
 
 [[spring-batch-integration-configuration]]
 == Spring Batch Integration Configuration
