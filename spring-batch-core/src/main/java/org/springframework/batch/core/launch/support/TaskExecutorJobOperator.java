@@ -9,6 +9,7 @@ import io.micrometer.observation.ObservationRegistry;
 import org.jspecify.annotations.Nullable;
 
 import org.springframework.batch.core.configuration.JobRegistry;
+import org.springframework.batch.core.converter.JobParametersConverter;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.JobParameters;
@@ -50,6 +51,16 @@ import static org.springframework.batch.core.observability.BatchMetrics.METRICS_
 public class TaskExecutorJobOperator extends SimpleJobOperator {
 
 	protected @Nullable ObservationRegistry observationRegistry;
+
+	/**
+	 * Set the converter used by {@link #start(String, java.util.Properties)}.
+	 * @param jobParametersConverter the converter to use
+	 * @since 6.1.2
+	 */
+	@Override
+	public void setJobParametersConverter(JobParametersConverter jobParametersConverter) {
+		super.setJobParametersConverter(jobParametersConverter);
+	}
 
 	@Override
 	public void setJobRegistry(JobRegistry jobRegistry) {

@@ -6,6 +6,7 @@ package org.springframework.batch.core.launch.support;
 
 import org.springframework.batch.infrastructure.support.DatabaseType;
 import java.time.LocalDateTime;
+import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Assertions;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.configuration.JobRegistry;
 import org.springframework.batch.core.configuration.support.MapJobRegistry;
+import org.springframework.batch.core.converter.DefaultJobParametersConverter;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.builder.JobBuilder;
@@ -22,6 +24,8 @@ import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.job.parameters.InvalidJobParametersException;
+import org.springframework.batch.core.launch.JobInstanceAlreadyExistsException;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.launch.NoSuchJobException;
 import org.springframework.batch.core.launch.JobExecutionAlreadyRunningException;
 import org.springframework.batch.core.launch.JobInstanceAlreadyCompleteException;
@@ -96,6 +100,50 @@ class TaskExecutorJobOperatorTests {
 
 		Assertions.assertNotNull(jobExecution);
 		Assertions.assertEquals(BatchStatus.COMPLETED, jobExecution.getStatus());
+	}
+
+	@Test
+	void testStartByNameWithProperties() throws Exception {
+		JobOperator operator = jobOperator;
+		Properties parameters = new Properties();
+		parameters.setProperty("input", "sample");
+		Long executionId = operator.start(job.getName(), parameters);
+
+		JobExecution execution = jobRepository.getJobExecution(executionId);
+		Assertions.assertNotNull(execution);
+		Assertions.assertEquals(BatchStatus.COMPLETED, execution.getStatus());
+		Assertions.assertEquals(new JobParametersBuilder().addString("input", "sample").toJobParameters(),
+				execution.getJobParameters());
+		Assertions.assertThrows(JobInstanceAlreadyExistsException.class,
+				() -> operator.start(job.getName(), parameters));
+		Assertions.assertThrows(NoSuchJobException.class, () -> operator.start("missing", parameters));
+	}
+
+	@Test
+	void testStartByNameUsesCustomConverterWithIncrementer() throws Exception {
+		Job incrementableJob = new JobBuilder("incrementableJob", jobRepository)
+			.incrementer(parameters -> new JobParametersBuilder().addLong("run.id", 1L).toJobParameters())
+			.start(new StepBuilder("step", jobRepository).tasklet((contribution, chunkContext) -> RepeatStatus.FINISHED)
+				.build())
+			.build();
+		jobRegistry.register(incrementableJob);
+		jobOperator.setJobParametersConverter(new DefaultJobParametersConverter() {
+			@Override
+			public JobParameters getJobParameters(Properties properties) {
+				return new JobParametersBuilder().addString("converted", properties.getProperty("input"))
+					.toJobParameters();
+			}
+		});
+		Properties parameters = new Properties();
+		parameters.setProperty("input", "sample");
+
+		Long executionId = jobOperator.start(incrementableJob.getName(), parameters);
+
+		JobExecution execution = jobRepository.getJobExecution(executionId);
+		Assertions.assertNotNull(execution);
+		Assertions.assertEquals(BatchStatus.COMPLETED, execution.getStatus());
+		Assertions.assertEquals(new JobParametersBuilder().addString("converted", "sample").toJobParameters(),
+				execution.getJobParameters());
 	}
 
 	@Test

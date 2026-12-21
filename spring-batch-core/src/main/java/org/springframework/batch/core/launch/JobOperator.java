@@ -43,7 +43,8 @@ public interface JobOperator extends JobLauncher {
 	Set<String> getJobNames();
 
 	/**
-	 * Start a new instance of a job with the parameters specified.
+	 * Start a new instance of a registered job using the configured job parameters
+	 * converter to convert the supplied properties.
 	 * @param jobName the name of the {@link Job} to launch
 	 * @param parameters the parameters to launch it with
 	 * @return the id of the {@link JobExecution} that is launched
@@ -52,10 +53,7 @@ public interface JobOperator extends JobLauncher {
 	 * parameters already exists
 	 * @throws InvalidJobParametersException thrown if any of the job parameters are
 	 * invalid.
-	 * @deprecated since 6.0 in favor of {@link #start(Job, JobParameters)}. Scheduled for
-	 * removal in 6.2 or later.
 	 */
-	@Deprecated(since = "6.0", forRemoval = true)
 	default Long start(String jobName, Properties parameters)
 			throws NoSuchJobException, JobInstanceAlreadyExistsException, InvalidJobParametersException {
 		throw new UnsupportedOperationException();
