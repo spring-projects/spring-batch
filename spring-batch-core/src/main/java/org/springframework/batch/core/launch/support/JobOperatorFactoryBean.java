@@ -213,9 +213,9 @@ public class JobOperatorFactoryBean implements FactoryBean<JobOperator>, Applica
 		public DefaultJobOperatorTransactionAttributeSource() {
 			DefaultTransactionAttribute transactionAttribute = new DefaultTransactionAttribute();
 			try {
-				Method stopMethod = TaskExecutorJobOperator.class.getMethod("stop", JobExecution.class);
-				Method abandonMethod = TaskExecutorJobOperator.class.getMethod("abandon", JobExecution.class);
-				Method recoverMethod = TaskExecutorJobOperator.class.getMethod("recover", JobExecution.class);
+				Method stopMethod = JobOperator.class.getMethod("stop", JobExecution.class);
+				Method abandonMethod = JobOperator.class.getMethod("abandon", JobExecution.class);
+				Method recoverMethod = JobOperator.class.getMethod("recover", JobExecution.class);
 				addTransactionalMethod(stopMethod, transactionAttribute);
 				addTransactionalMethod(abandonMethod, transactionAttribute);
 				addTransactionalMethod(recoverMethod, transactionAttribute);
