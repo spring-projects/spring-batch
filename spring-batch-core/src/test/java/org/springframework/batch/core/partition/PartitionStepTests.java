@@ -36,6 +36,11 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * @author Dave Syer
@@ -323,6 +328,40 @@ class PartitionStepTests {
 		assertEquals(2, aggregated.get(1).size());
 		assertEquals(6, stepExecution2.getWriteCount());
 		assertEquals(BatchStatus.COMPLETED, stepExecution2.getStatus());
+	}
+
+	/**
+	 * On the first run of the manager step, no partition can have completed in a previous
+	 * run, so the history of the job instance must not be loaded.
+	 */
+	@Test
+	void testFirstRunDoesNotLoadJobInstanceHistory() throws Exception {
+		JobRepository delegatingJobRepository = mock(JobRepository.class, delegatesTo(jobRepository));
+		step = new PartitionStep(delegatingJobRepository);
+		step.setName("partitioned");
+		SimpleStepExecutionSplitter stepExecutionSplitter = new SimpleStepExecutionSplitter(delegatingJobRepository,
+				step.getName(), new SimplePartitioner());
+		step.setStepExecutionSplitter(stepExecutionSplitter);
+		step.setPartitionHandler((stepSplitter, managerStepExecution) -> {
+			Set<StepExecution> executions = stepSplitter.split(managerStepExecution, 2);
+			for (StepExecution execution : executions) {
+				execution.setStatus(BatchStatus.COMPLETED);
+				execution.setExitStatus(ExitStatus.COMPLETED);
+				delegatingJobRepository.update(execution);
+			}
+			return executions;
+		});
+		step.afterPropertiesSet();
+		JobParameters jobParameters = new JobParameters();
+		JobInstance jobInstance = delegatingJobRepository.createJobInstance("firstRunJob", jobParameters);
+		JobExecution jobExecution = delegatingJobRepository.createJobExecution(jobInstance, jobParameters,
+				new ExecutionContext());
+		StepExecution stepExecution = delegatingJobRepository.createStepExecution("foo", jobExecution);
+
+		step.execute(stepExecution);
+
+		assertEquals(BatchStatus.COMPLETED, stepExecution.getStatus());
+		verify(delegatingJobRepository, never()).getJobExecutions(any());
 	}
 
 	@Test
