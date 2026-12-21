@@ -92,6 +92,7 @@ import static org.springframework.batch.core.observability.BatchMetrics.METRICS_
  * @author Kim ByeongChang
  * @author WooSeung Kim
  * @author Gabriel Hall
+ * @author Hyeonjun Park
  * @since 6.0
  */
 public class ChunkOrientedStep<I, O> extends AbstractStep {
@@ -486,6 +487,12 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 					saveState(stepExecution, tracker, true);
 				});
 			}
+		}
+		// with local chunking, chunks are written asynchronously by workers: wait for
+		// them here so that the step is not reported as finished (end time, duration)
+		// before its items are actually written
+		if (this.itemWriter instanceof ChunkTaskExecutorItemWriter<?> chunkTaskExecutorItemWriter) {
+			chunkTaskExecutorItemWriter.awaitCompletion();
 		}
 	}
 
