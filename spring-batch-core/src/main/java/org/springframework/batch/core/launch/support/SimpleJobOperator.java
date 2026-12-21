@@ -109,7 +109,9 @@ public class SimpleJobOperator extends TaskExecutorJobLauncher implements JobOpe
 	/**
 	 * Public setter for the {@link JobParametersConverter}.
 	 * @param jobParametersConverter the {@link JobParametersConverter} to set
-	 * @deprecated since 6.0 with no replacement. Scheduled for removal in 6.2 or later.
+	 * @deprecated since 6.0 in favor of
+	 * {@link TaskExecutorJobOperator#setJobParametersConverter(JobParametersConverter)}.
+	 * Scheduled for removal in 6.2 or later.
 	 */
 	@Deprecated(since = "6.0", forRemoval = true)
 	public void setJobParametersConverter(JobParametersConverter jobParametersConverter) {
@@ -125,7 +127,6 @@ public class SimpleJobOperator extends TaskExecutorJobLauncher implements JobOpe
 	}
 
 	@Override
-	@Deprecated(since = "6.0", forRemoval = true)
 	public Long start(String jobName, Properties parameters)
 			throws NoSuchJobException, JobInstanceAlreadyExistsException, InvalidJobParametersException {
 		if (logger.isInfoEnabled()) {
@@ -141,6 +142,9 @@ public class SimpleJobOperator extends TaskExecutorJobLauncher implements JobOpe
 		}
 
 		Job job = jobRegistry.getJob(jobName);
+		if (job == null) {
+			throw new NoSuchJobException("No job with name: " + jobName);
+		}
 		if (logger.isInfoEnabled()) {
 			logger
 				.info(String.format("Attempting to launch job with name=%s and parameters={%s}", jobName, parameters));
