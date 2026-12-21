@@ -55,6 +55,7 @@ import org.springframework.retry.RetryException;
  *
  * @param <T> type of items
  * @author Mahmoud Ben Hassine
+ * @author Hyeonjun Park
  * @since 6.1.0
  */
 public class ChunkTaskExecutorItemWriter<T> implements ItemWriter<T>, StepExecutionListener {
@@ -124,6 +125,28 @@ public class ChunkTaskExecutorItemWriter<T> implements ItemWriter<T>, StepExecut
 	public void beforeStep(StepExecution stepExecution) {
 		this.stepExecution = stepExecution;
 		this.responses.clear();
+	}
+
+	/**
+	 * Wait for all chunk requests submitted to the workers to be processed. This method
+	 * only waits for the workers: the aggregation of their contributions, as well as the
+	 * reporting of their failures, is still done in {@link #afterStep(StepExecution)}.
+	 * <p>
+	 * This method is called by the {@link ChunkOrientedStep} once all chunks have been
+	 * submitted, so that the end time and the duration of the step include the time taken
+	 * by the workers to process the chunks.
+	 * @throws InterruptedException if the current thread was interrupted while waiting
+	 * @since 6.1.2
+	 */
+	public void awaitCompletion() throws InterruptedException {
+		for (Future<StepContribution> response : this.responses) {
+			try {
+				response.get();
+			}
+			catch (ExecutionException e) {
+				// worker failures are reported in afterStep
+			}
+		}
 	}
 
 	@Override

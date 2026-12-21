@@ -4,22 +4,30 @@
  */
 package org.springframework.batch.core.step.item;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParameters;
+import org.springframework.batch.core.repository.support.ResourcelessJobRepository;
 import org.springframework.batch.core.scope.context.StepContext;
 import org.springframework.batch.core.scope.context.StepSynchronizationManager;
 import org.springframework.batch.core.step.StepExecution;
+import org.springframework.batch.core.step.builder.ChunkOrientedStepBuilder;
 import org.springframework.batch.infrastructure.item.Chunk;
+import org.springframework.batch.infrastructure.item.support.ListItemReader;
+import org.springframework.batch.infrastructure.support.transaction.ResourcelessTransactionManager;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class ChunkTaskExecutorItemWriterTests {
@@ -84,6 +92,45 @@ class ChunkTaskExecutorItemWriterTests {
 		assertEquals("Waited for 0 results.", exitStatus.getExitDescription());
 		assertEquals(0, secondStepExecution.getWriteCount());
 		assertEquals(0, secondStepExecution.getCommitCount());
+	}
+
+	@Test
+	void stepEndTimeIncludesWorkersProcessingTime() throws Exception {
+		// given
+		AtomicReference<LocalDateTime> workerEndTime = new AtomicReference<>();
+		ChunkProcessor<String> chunkProcessor = (chunk, contribution) -> {
+			Thread.sleep(500);
+			contribution.incrementWriteCount(chunk.size());
+			workerEndTime.set(LocalDateTime.now());
+		};
+		ThreadPoolTaskExecutor taskExecutor = new ThreadPoolTaskExecutor();
+		taskExecutor.setCorePoolSize(1);
+		taskExecutor.setThreadNamePrefix("worker-thread-");
+		taskExecutor.afterPropertiesSet();
+		try {
+			ChunkOrientedStep<String, String> step = new ChunkOrientedStepBuilder<String, String>(
+					new ResourcelessJobRepository(), 2)
+				.reader(new ListItemReader<>(List.of("foo", "bar")))
+				.writer(new ChunkTaskExecutorItemWriter<>(chunkProcessor, taskExecutor))
+				.transactionManager(new ResourcelessTransactionManager())
+				.build();
+			StepExecution stepExecution = createStepExecution();
+
+			// when
+			step.execute(stepExecution);
+
+			// then
+			assertEquals(BatchStatus.COMPLETED, stepExecution.getStatus());
+			assertEquals(2, stepExecution.getWriteCount());
+			LocalDateTime endTime = stepExecution.getEndTime();
+			assertNotNull(endTime);
+			assertNotNull(workerEndTime.get());
+			assertFalse(endTime.isBefore(workerEndTime.get()),
+					"The step end time should not be before the end of the processing of the chunks by workers");
+		}
+		finally {
+			taskExecutor.shutdown();
+		}
 	}
 
 	private StepExecution createStepExecution() {
