@@ -9,6 +9,7 @@ import java.io.UnsupportedEncodingException;
 import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.util.Arrays;
 
 import org.springframework.batch.infrastructure.item.WriteFailedException;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -104,8 +105,7 @@ public class TransactionAwareBufferedWriter extends Writer {
 				private void complete() throws IOException {
 					StringBuilder buffer = (StringBuilder) TransactionSynchronizationManager.getResource(bufferKey);
 					if (buffer != null) {
-						String string = buffer.toString();
-						byte[] bytes = string.getBytes(encoding);
+						byte[] bytes = encode(buffer.toString());
 						int bufferLength = bytes.length;
 						ByteBuffer bb = ByteBuffer.wrap(bytes);
 						int bytesWritten = channel.write(bb);
@@ -147,12 +147,30 @@ public class TransactionAwareBufferedWriter extends Writer {
 			return 0L;
 		}
 		try {
-			return getCurrentBuffer().toString().getBytes(encoding).length;
+			return encode(getCurrentBuffer().toString()).length;
 		}
 		catch (UnsupportedEncodingException e) {
 			throw new WriteFailedException(
 					"Could not determine buffer size because of unsupported encoding: " + encoding, e);
 		}
+		catch (IOException e) {
+			throw new WriteFailedException("Could not determine buffer size", e);
+		}
+	}
+
+	/**
+	 * Encode the given text with the configured encoding. Some encodings (like UTF-16)
+	 * add a byte order mark each time a string is encoded. It is only valid at the
+	 * beginning of the file, so it is removed if the file already has content.
+	 */
+	private byte[] encode(String text) throws IOException {
+		byte[] bytes = text.getBytes(encoding);
+		// encoding one more character adds the size of that character without the mark
+		int byteOrderMarkLength = 2 * "a".getBytes(encoding).length - "aa".getBytes(encoding).length;
+		if (bytes.length == 0 || byteOrderMarkLength == 0 || channel.position() == 0) {
+			return bytes;
+		}
+		return Arrays.copyOfRange(bytes, byteOrderMarkLength, bytes.length);
 	}
 
 	/**
@@ -184,7 +202,7 @@ public class TransactionAwareBufferedWriter extends Writer {
 	public void write(char[] cbuf, int off, int len) throws IOException {
 
 		if (!transactionActive()) {
-			byte[] bytes = new String(cbuf, off, len).getBytes(encoding);
+			byte[] bytes = encode(new String(cbuf, off, len));
 			int length = bytes.length;
 			ByteBuffer bb = ByteBuffer.wrap(bytes);
 			int bytesWritten = channel.write(bb);
@@ -203,7 +221,7 @@ public class TransactionAwareBufferedWriter extends Writer {
 	public void write(String str, int off, int len) throws IOException {
 
 		if (!transactionActive()) {
-			byte[] bytes = str.substring(off, off + len).getBytes(encoding);
+			byte[] bytes = encode(str.substring(off, off + len));
 			int length = bytes.length;
 			ByteBuffer bb = ByteBuffer.wrap(bytes);
 			int bytesWritten = channel.write(bb);
