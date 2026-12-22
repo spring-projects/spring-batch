@@ -5,18 +5,26 @@
 package org.springframework.batch.infrastructure.support.transaction;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.any;
@@ -339,6 +347,58 @@ class TransactionAwareBufferedWriterTests {
 		String s = getStringFromByteBuffer(bb.getValue());
 
 		assertEquals("urg", s);
+	}
+
+	// GH-1608
+	@ParameterizedTest
+	@ValueSource(strings = { "UTF-16", "x-UTF-16LE-BOM", "X-UTF-32BE-BOM", "X-UTF-32LE-BOM" })
+	void testByteOrderMarkIsWrittenOnlyAtTheBeginning(String encoding, @TempDir Path directory) throws Exception {
+		Path file = directory.resolve("output.txt");
+		TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+		try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+			TransactionAwareBufferedWriter writer = new TransactionAwareBufferedWriter(channel, () -> {
+			});
+			writer.setEncoding(encoding);
+
+			// the first chunk is rolled back, so nothing is written to the file
+			assertThrows(IllegalStateException.class, () -> transactionTemplate.executeWithoutResult(status -> {
+				write(writer, "rolled back");
+				throw new IllegalStateException("Planned failure");
+			}));
+			assertEquals(0, channel.size());
+
+			for (String chunk : new String[] { "foo", "bar" }) {
+				long positionAfterCommit = transactionTemplate.execute(status -> {
+					write(writer, chunk);
+					return position(channel) + writer.getBufferSize();
+				});
+				assertEquals(channel.position(), positionAfterCommit);
+			}
+			// outside of a transaction
+			writer.write("baz");
+			writer.write("qux".toCharArray(), 0, 3);
+		}
+
+		assertArrayEquals("foobarbazqux".getBytes(encoding), Files.readAllBytes(file));
+	}
+
+	private static void write(TransactionAwareBufferedWriter writer, String text) {
+		try {
+			writer.write(text);
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	private static long position(FileChannel channel) {
+		try {
+			return channel.position();
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	private String getStringFromByteBuffer(ByteBuffer bb) {

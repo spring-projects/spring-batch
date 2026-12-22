@@ -10,7 +10,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.charset.UnsupportedCharsetException;
+import java.nio.file.Files;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,7 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.ClassUtils;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -402,6 +405,59 @@ class FlatFileItemWriterTests {
 	// BATCH-1959
 	void testTransactionalRestartWithMultiByteCharacterUTF16BE() throws Exception {
 		testTransactionalRestartWithMultiByteCharacter("UTF-16BE");
+	}
+
+	@Test
+	// GH-1608
+	void testTransactionalRestartWithByteOrderMark() throws Exception {
+		testTransactionalRestartWithMultiByteCharacter("UTF-16");
+	}
+
+	@Test
+	// GH-1608
+	void testByteOrderMarkIsWrittenOnlyOnceWithHeaderAndFooter() throws Exception {
+		writer.setEncoding("UTF-16");
+		writer.setHeaderCallback(writer -> writer.write("header"));
+		writer.setFooterCallback(writer -> writer.write("footer"));
+		writer.open(executionContext);
+
+		TransactionTemplate transactionTemplate = new TransactionTemplate(new ResourcelessTransactionManager());
+		for (String line : new String[] { "line1", "line2" }) {
+			transactionTemplate.executeWithoutResult(status -> {
+				try {
+					writer.write(Chunk.of(line));
+				}
+				catch (Exception e) {
+					throw new UnexpectedInputException("Could not write data", e);
+				}
+			});
+		}
+		writer.close();
+
+		// UTF_16 writes a single byte order mark, at the beginning
+		assertArrayEquals("header\nline1\nline2\nfooter".getBytes(StandardCharsets.UTF_16),
+				Files.readAllBytes(outputFile.toPath()));
+	}
+
+	@Test
+	// GH-1608
+	void testByteOrderMarkIsNotWrittenWhenAppending() throws Exception {
+		Files.write(outputFile.toPath(), "line1\n".getBytes(StandardCharsets.UTF_16));
+		writer.setEncoding("UTF-16");
+		writer.setAppendAllowed(true);
+		writer.open(executionContext);
+
+		new TransactionTemplate(new ResourcelessTransactionManager()).executeWithoutResult(status -> {
+			try {
+				writer.write(Chunk.of("line2"));
+			}
+			catch (Exception e) {
+				throw new UnexpectedInputException("Could not write data", e);
+			}
+		});
+		writer.close();
+
+		assertArrayEquals("line1\nline2\n".getBytes(StandardCharsets.UTF_16), Files.readAllBytes(outputFile.toPath()));
 	}
 
 	private void testTransactionalRestartWithMultiByteCharacter(String encoding) throws Exception {
