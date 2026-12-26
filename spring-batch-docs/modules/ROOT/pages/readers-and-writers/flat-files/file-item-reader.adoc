@@ -48,6 +48,21 @@ called twice.
 the input resource does not exist. Otherwise, it logs the problem and continues.
 |===============
 
+By default, the reader splits the input into lines on line endings. For files that do not
+use line endings, set a `BufferedReaderFactory` on the reader.
+`SimpleBinaryBufferedReaderFactory` splits records on a configurable delimiter, and
+`FixedLengthBufferedReaderFactory` splits them every fixed number of characters:
+
+[source, java]
+----
+FixedLengthBufferedReaderFactory factory = new FixedLengthBufferedReaderFactory();
+factory.setRecordLength(32);
+reader.setBufferedReaderFactory(factory);
+----
+
+A shorter record at the end of the file is returned as is, so the `LineTokenizer` reports
+it with its usual error message.
+
 [[lineMapper]]
 == `LineMapper`
 
