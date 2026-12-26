@@ -28,7 +28,7 @@ import org.springframework.util.Assert;
  * position.
  * </p>
  *
- * This reader is <b>not</b> thread-safe.
+ * Page reads are locked. Subclasses may have additional lifecycle constraints. Set saveState to false for multi-threaded use.
  *
  * @author Thomas Risberg
  * @author Dave Syer
