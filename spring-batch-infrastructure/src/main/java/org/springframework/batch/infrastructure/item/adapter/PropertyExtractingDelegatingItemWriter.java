@@ -62,8 +62,8 @@ public class PropertyExtractingDelegatingItemWriter<T> extends AbstractMethodInv
 	}
 
 	/**
-	 * @param fieldsUsedAsMethodArguments the values of the these item's fields will be
-	 * used as arguments for the delegate method. Nested property values are supported,
+	 * @param fieldsUsedAsMethodArguments the names of the item fields whose values are
+	 * used as arguments for the delegate method. Nested property names are supported,
 	 * e.g. <code>address.city</code>
 	 */
 	public void setFieldsUsedAsTargetMethodArguments(String[] fieldsUsedAsMethodArguments) {
