@@ -107,6 +107,9 @@ public class JobFlowExecutor implements FlowExecutor {
 	@Override
 	public void close(FlowExecution result) {
 		stepExecutionHolder.remove();
+		if (this.stepHandler instanceof FlowStepHandler handler) {
+			handler.close();
+		}
 	}
 
 	@Override

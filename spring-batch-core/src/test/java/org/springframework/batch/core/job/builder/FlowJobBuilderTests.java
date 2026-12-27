@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.sql.DataSource;
 
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.springframework.batch.core.BatchConstants;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.configuration.annotation.EnableJdbcJobRepository;
@@ -38,6 +40,7 @@ import org.springframework.batch.core.configuration.annotation.EnableBatchProces
 import org.springframework.batch.core.configuration.annotation.JobScope;
 import org.springframework.batch.core.job.flow.Flow;
 import org.springframework.batch.core.job.flow.FlowExecutionStatus;
+import org.springframework.batch.core.job.flow.FlowStep;
 import org.springframework.batch.core.job.flow.JobExecutionDecider;
 import org.springframework.batch.core.job.flow.support.SimpleFlow;
 import org.springframework.batch.core.job.flow.support.StateTransition;
@@ -49,6 +52,7 @@ import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.repository.support.JdbcJobRepositoryFactoryBean;
 import org.springframework.batch.core.step.StepSupport;
 import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.core.step.tasklet.TaskletStep;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.support.ListItemReader;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
@@ -58,7 +62,9 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
@@ -260,6 +266,181 @@ class FlowJobBuilderTests {
 		builder.preventRestart().build().execute(execution);
 		assertEquals(BatchStatus.COMPLETED, execution.getStatus());
 		assertEquals(2, execution.getStepExecutions().size());
+	}
+
+	@Test
+	void restartSkipsCompletedStepsOnlyUntilTheFlowLoopsBack() throws Exception {
+		JobExecution restart = restart(loopingJob(this.step1, this.step2, failingStep("retry", 1)));
+
+		assertEquals(BatchStatus.COMPLETED, restart.getStatus());
+		assertEquals(List.of("retry", "step1", "step2", "retry", "step3"), stepNames(restart));
+	}
+
+	@Test
+	void restartRespectsStartLimitWhenTheFlowLoopsBack() throws Exception {
+		this.step1.setStartLimit(1);
+
+		JobExecution restart = restart(loopingJob(this.step1, this.step2, failingStep("retry", 1)));
+
+		assertEquals(BatchStatus.FAILED, restart.getStatus());
+		assertEquals(List.of("retry"), stepNames(restart));
+		Assertions.assertInstanceOf(StartLimitExceededException.class,
+				NestedExceptionUtils.getMostSpecificCause(restart.getFailureExceptions().get(0)));
+	}
+
+	@Test
+	void restartSkipsSharedStepInDistinctFlowsBeforeTheFailure() throws Exception {
+		this.step1.setStartLimit(2);
+		Flow first = new FlowBuilder<Flow>("first").start(this.step1).build();
+		Flow second = new FlowBuilder<Flow>("second").start(this.step1).build();
+		Job job = new JobBuilder("flow", this.jobRepository).start(first)
+			.next(second)
+			.next(failingStep("retry", 1))
+			.end()
+			.build();
+
+		JobExecution restart = restart(job);
+
+		assertEquals(BatchStatus.COMPLETED, restart.getStatus());
+		assertEquals(List.of("retry"), stepNames(restart));
+	}
+
+	@Test
+	void restartSkipsTheCompletedBranchWhenASplitReusesTheSameThread() throws Exception {
+		Flow interrupted = new FlowBuilder<Flow>("interrupted").start(failingStep("retry", 1)).build();
+		Flow completed = new FlowBuilder<Flow>("completed").start(this.step1).build();
+		Flow split = new FlowBuilder<Flow>("split").split(new SyncTaskExecutor()).add(interrupted, completed).build();
+		Job job = new JobBuilder("flow", this.jobRepository).start(split).end().build();
+
+		JobExecution restart = restart(job);
+
+		assertEquals(List.of("retry", "step1"), stepNames(this.execution));
+		assertEquals(BatchStatus.COMPLETED, restart.getStatus());
+		assertEquals(List.of("retry"), stepNames(restart));
+	}
+
+	@Test
+	void restartKeepsCompletedStepsFromAnEarlierExecutionAfterAnotherFailure() throws Exception {
+		TaskletStep first = failingStep("first", 2);
+		first.setAllowStartIfComplete(true);
+		Job job = new JobBuilder("flow", this.jobRepository).start(first)
+			.next(this.step1)
+			.next(failingStep("retry", 1))
+			.on("COMPLETED")
+			.end()
+			.end()
+			.build();
+		JobExecution second = restart(job);
+		assertEquals(List.of("first"), stepNames(second));
+
+		JobExecution third = restart(job, second);
+
+		assertEquals(BatchStatus.COMPLETED, third.getStatus());
+		assertEquals(List.of("first", "retry"), stepNames(third));
+	}
+
+	@Test
+	void restartRunsChildrenWhenTheFlowLoopsBackToAFlowStep() throws Exception {
+		Flow flow = new FlowBuilder<Flow>("inner").start(this.step1)
+			.next(this.step2)
+			.next(failingStep("retry", 1))
+			.build();
+		Step parent = new StepBuilder("parent", this.jobRepository).flow(flow).build();
+		JobExecution restart = restart(loopingJob(parent));
+
+		assertEquals(BatchStatus.COMPLETED, restart.getStatus());
+		assertEquals(List.of("parent", "retry", "parent", "step1", "step2", "retry", "step3"), stepNames(restart));
+		StepExecution child = restart.getStepExecutions()
+			.stream()
+			.filter(step -> step.getStepName().equals("step1"))
+			.findFirst()
+			.orElseThrow();
+		assertEquals(FlowStep.class.getName(), child.getExecutionContext().getString(BatchConstants.BATCH_STEP_TYPE));
+	}
+
+	@Test
+	void restartRunsSkippedStepsAfterLeavingAndReenteringASubflow() throws Exception {
+		Flow flow = new FlowBuilder<Flow>("inner").start(this.step1).next(failingStep("retry", 1)).build();
+		JobExecutionDecider decider = repeatOnce();
+		Job job = new JobBuilder("flow", this.jobRepository).start(flow)
+			.next(decider)
+			.on("REPEAT")
+			.to(flow)
+			.from(decider)
+			.on("COMPLETED")
+			.to(this.step3)
+			.end()
+			.build();
+
+		JobExecution restart = restart(job);
+
+		assertEquals(BatchStatus.COMPLETED, restart.getStatus());
+		assertEquals(List.of("retry", "step1", "retry", "step3"), stepNames(restart));
+	}
+
+	@Test
+	void restartRunsRemainingStepsAfterFailureInSecondIteration() throws Exception {
+		JobExecution restart = restart(loopingJob(this.step1, failingStep("retry", 2), this.step2));
+
+		assertEquals(BatchStatus.COMPLETED, restart.getStatus());
+		assertEquals(List.of("retry", "step2", "step3"), stepNames(restart));
+	}
+
+	@Test
+	void restartRunsRemainingStepsAfterRepeatedFailureInSecondIteration() throws Exception {
+		Job job = loopingJob(this.step1, failingStep("retry", 2, 3), this.step2);
+		JobExecution second = restart(job);
+		assertEquals(List.of("retry"), stepNames(second));
+
+		JobExecution third = restart(job, second);
+
+		assertEquals(BatchStatus.COMPLETED, third.getStatus());
+		assertEquals(List.of("retry", "step2", "step3"), stepNames(third));
+	}
+
+	private Job loopingJob(Step first, Step... remaining) {
+		FlowBuilder<Flow> builder = new FlowBuilder<Flow>("loop").start(first);
+		for (Step step : remaining) {
+			builder.next(step);
+		}
+		JobExecutionDecider decider = repeatOnce();
+		Flow flow = builder.next(decider).on("REPEAT").to(first).from(decider).on("COMPLETED").to(this.step3).build();
+		return new JobBuilder("flow", this.jobRepository).start(flow).end().build();
+	}
+
+	private JobExecutionDecider repeatOnce() {
+		AtomicInteger iterations = new AtomicInteger();
+		return (jobExecution, stepExecution) -> (iterations.incrementAndGet() == 1 ? new FlowExecutionStatus("REPEAT")
+				: FlowExecutionStatus.COMPLETED);
+	}
+
+	private TaskletStep failingStep(String name, Integer... failOnAttempts) {
+		AtomicInteger attempts = new AtomicInteger();
+		List<Integer> failures = List.of(failOnAttempts);
+		return new StepBuilder(name, this.jobRepository).tasklet((contribution, chunkContext) -> {
+			int attempt = attempts.incrementAndGet();
+			if (failures.contains(attempt)) {
+				throw new IllegalStateException("Fail on attempt " + attempt);
+			}
+			return RepeatStatus.FINISHED;
+		}).build();
+	}
+
+	private JobExecution restart(Job job) throws Exception {
+		job.execute(this.execution);
+		return restart(job, this.execution);
+	}
+
+	private JobExecution restart(Job job, JobExecution previous) throws Exception {
+		assertEquals(BatchStatus.FAILED, previous.getStatus());
+		JobExecution restart = this.jobRepository.createJobExecution(this.jobInstance, new JobParameters(),
+				new ExecutionContext());
+		job.execute(restart);
+		return restart;
+	}
+
+	private List<String> stepNames(JobExecution execution) {
+		return execution.getStepExecutions().stream().map(StepExecution::getStepName).toList();
 	}
 
 	@Test

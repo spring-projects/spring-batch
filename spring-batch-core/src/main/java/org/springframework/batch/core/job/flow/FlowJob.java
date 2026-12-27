@@ -23,7 +23,6 @@ import org.springframework.batch.core.job.JobExecutionException;
 import org.springframework.batch.core.step.ListableStepLocator;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.job.AbstractJob;
-import org.springframework.batch.core.job.SimpleStepHandler;
 import org.springframework.batch.core.step.StepHolder;
 
 /**
@@ -140,8 +139,8 @@ public class FlowJob extends AbstractJob {
 	@Override
 	protected void doExecute(JobExecution execution) throws JobExecutionException {
 		try {
-			JobFlowExecutor executor = new JobFlowExecutor(getJobRepository(),
-					new SimpleStepHandler(getJobRepository()), execution);
+			JobFlowExecutor executor = new JobFlowExecutor(getJobRepository(), new FlowStepHandler(getJobRepository()),
+					execution);
 			executor.updateJobExecutionStatus(flow.start(executor).getStatus());
 		}
 		catch (FlowExecutionException e) {
