@@ -9,7 +9,6 @@ import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.JobExecutionException;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.step.StepExecution;
-import org.springframework.batch.core.job.SimpleStepHandler;
 import org.springframework.batch.core.job.StepHandler;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.step.AbstractStep;
@@ -83,7 +82,7 @@ public class FlowStep extends AbstractStep {
 	protected void doExecute(StepExecution stepExecution) throws Exception {
 		try {
 			stepExecution.getExecutionContext().put(BATCH_STEP_TYPE, this.getClass().getName());
-			StepHandler stepHandler = new SimpleStepHandler(getJobRepository(), stepExecution.getExecutionContext());
+			StepHandler stepHandler = new FlowStepHandler(getJobRepository(), stepExecution.getExecutionContext());
 			JobFlowExecutor executor = new JobFlowExecutor(getJobRepository(), stepHandler,
 					stepExecution.getJobExecution());
 			FlowExecutionStatus status = flow.start(executor).getStatus();

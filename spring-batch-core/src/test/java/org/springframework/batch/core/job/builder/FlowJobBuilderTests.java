@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.sql.DataSource;
 
@@ -58,6 +59,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
@@ -260,6 +262,57 @@ class FlowJobBuilderTests {
 		builder.preventRestart().build().execute(execution);
 		assertEquals(BatchStatus.COMPLETED, execution.getStatus());
 		assertEquals(2, execution.getStepExecutions().size());
+	}
+
+	@Test
+	void testRestartSkipsCompletedStepsOnlyUntilTheFlowLoopsBack() throws Exception {
+		JobExecution restart = restartLoopingJob();
+
+		assertEquals(BatchStatus.COMPLETED, restart.getStatus());
+		assertEquals(List.of("retry", "step1", "step2", "retry"),
+				restart.getStepExecutions().stream().map(StepExecution::getStepName).toList());
+	}
+
+	@Test
+	void testRestartRespectsStartLimitWhenTheFlowLoopsBack() throws Exception {
+		step1.setStartLimit(1);
+
+		JobExecution restart = restartLoopingJob();
+
+		assertEquals(BatchStatus.FAILED, restart.getStatus());
+		assertEquals(List.of("retry"), restart.getStepExecutions().stream().map(StepExecution::getStepName).toList());
+		Assertions.assertInstanceOf(StartLimitExceededException.class,
+				NestedExceptionUtils.getMostSpecificCause(restart.getFailureExceptions().get(0)));
+	}
+
+	private JobExecution restartLoopingJob() throws Exception {
+		Step retry = new StepBuilder("retry", jobRepository).tasklet((contribution, chunkContext) -> {
+			if (contribution.getStepExecution().getJobExecution() == execution) {
+				throw new IllegalStateException("Fail on the first execution");
+			}
+			return RepeatStatus.FINISHED;
+		}).build();
+		AtomicInteger iterations = new AtomicInteger();
+		JobExecutionDecider decider = (jobExecution, stepExecution) -> iterations.incrementAndGet() == 1
+				? new FlowExecutionStatus("REPEAT") : FlowExecutionStatus.COMPLETED;
+		Job job = new JobBuilder("flow", jobRepository).start(step1)
+			.next(step2)
+			.next(retry)
+			.next(decider)
+			.on("REPEAT")
+			.to(step1)
+			.from(decider)
+			.on("COMPLETED")
+			.end()
+			.end()
+			.build();
+
+		job.execute(execution);
+		assertEquals(BatchStatus.FAILED, execution.getStatus());
+		JobExecution restart = jobRepository.createJobExecution(jobInstance, new JobParameters(),
+				new ExecutionContext());
+		job.execute(restart);
+		return restart;
 	}
 
 	@Test
