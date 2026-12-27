@@ -4,8 +4,10 @@
  */
 package org.springframework.batch.core.job.flow;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -32,8 +34,10 @@ final class FlowStepHandler extends SimpleStepHandler {
 
 	private final Set<String> stepsToRepeat = ConcurrentHashMap.newKeySet();
 
+	private final Map<Long, Set<String>> interruptions = new ConcurrentHashMap<>();
+
 	// Split branches share this handler but recover independently.
-	private final ThreadLocal<Long> resumedExecutionId = new ThreadLocal<>();
+	private final ThreadLocal<StepExecution> resumedStep = new ThreadLocal<>();
 
 	private final boolean newIteration;
 
@@ -55,11 +59,10 @@ final class FlowStepHandler extends SimpleStepHandler {
 	@Override
 	protected boolean shouldStart(@Nullable StepExecution lastStepExecution, JobExecution jobExecution, Step step)
 			throws JobRestartException, StartLimitExceededException {
-		if (lastStepExecution != null && (lastStepExecution.getStatus() == BatchStatus.FAILED
-				|| lastStepExecution.getStatus() == BatchStatus.STOPPED)) {
+		if (lastStepExecution != null && isInterrupted(lastStepExecution)) {
 			// Only a retry marks the end of recovery. A step can occur in multiple
 			// subflows on the way to the failure without there being a loop.
-			this.resumedExecutionId.set(lastStepExecution.getJobExecution().getId());
+			this.resumedStep.set(lastStepExecution);
 			this.stepsToRepeat.addAll(this.skippedSteps);
 			this.stepsToRepeat.add(step.getName());
 		}
@@ -86,12 +89,37 @@ final class FlowStepHandler extends SimpleStepHandler {
 		}
 		// After a failure partway through a later iteration, the remaining steps
 		// can still have completions from the previous iteration of the same run.
-		Long resumedId = this.resumedExecutionId.get();
-		return previous != null && resumedId != null && previous.getJobExecution().getId() == resumedId;
+		StepExecution resumed = this.resumedStep.get();
+		if (previous == null || resumed == null) {
+			return false;
+		}
+		long previousId = previous.getJobExecution().getId();
+		if (previousId == resumed.getJobExecution().getId()) {
+			return true;
+		}
+		// The retry may itself have failed. Only revisit an older completion if
+		// the same step interrupted that execution too.
+		return this.interruptions.computeIfAbsent(previousId, this::interruptedSteps).contains(resumed.getStepName());
+	}
+
+	private Set<String> interruptedSteps(long executionId) {
+		JobExecution execution = getJobRepository().getJobExecution(executionId);
+		if (execution == null) {
+			return Set.of();
+		}
+		return execution.getStepExecutions()
+			.stream()
+			.filter(FlowStepHandler::isInterrupted)
+			.map(StepExecution::getStepName)
+			.collect(Collectors.toSet());
+	}
+
+	private static boolean isInterrupted(StepExecution execution) {
+		return execution.getStatus() == BatchStatus.FAILED || execution.getStatus() == BatchStatus.STOPPED;
 	}
 
 	void close() {
-		this.resumedExecutionId.remove();
+		this.resumedStep.remove();
 	}
 
 }

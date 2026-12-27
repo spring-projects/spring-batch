@@ -331,12 +331,9 @@ class FlowJobBuilderTests {
 			.end()
 			.build();
 		JobExecution second = restart(job);
-		assertEquals(BatchStatus.FAILED, second.getStatus());
 		assertEquals(List.of("first"), stepNames(second));
 
-		JobExecution third = this.jobRepository.createJobExecution(this.jobInstance, new JobParameters(),
-				new ExecutionContext());
-		job.execute(third);
+		JobExecution third = restart(job, second);
 
 		assertEquals(BatchStatus.COMPLETED, third.getStatus());
 		assertEquals(List.of("first", "retry"), stepNames(third));
@@ -389,6 +386,18 @@ class FlowJobBuilderTests {
 		assertEquals(List.of("retry", "step2", "step3"), stepNames(restart));
 	}
 
+	@Test
+	void restartRunsRemainingStepsAfterRepeatedFailureInSecondIteration() throws Exception {
+		Job job = loopingJob(this.step1, failingStep("retry", 2, 3), this.step2);
+		JobExecution second = restart(job);
+		assertEquals(List.of("retry"), stepNames(second));
+
+		JobExecution third = restart(job, second);
+
+		assertEquals(BatchStatus.COMPLETED, third.getStatus());
+		assertEquals(List.of("retry", "step2", "step3"), stepNames(third));
+	}
+
 	private Job loopingJob(Step first, Step... remaining) {
 		FlowBuilder<Flow> builder = new FlowBuilder<Flow>("loop").start(first);
 		for (Step step : remaining) {
@@ -405,11 +414,13 @@ class FlowJobBuilderTests {
 				: FlowExecutionStatus.COMPLETED);
 	}
 
-	private TaskletStep failingStep(String name, int failOnAttempt) {
+	private TaskletStep failingStep(String name, Integer... failOnAttempts) {
 		AtomicInteger attempts = new AtomicInteger();
+		List<Integer> failures = List.of(failOnAttempts);
 		return new StepBuilder(name, this.jobRepository).tasklet((contribution, chunkContext) -> {
-			if (attempts.incrementAndGet() == failOnAttempt) {
-				throw new IllegalStateException("Fail on attempt " + failOnAttempt);
+			int attempt = attempts.incrementAndGet();
+			if (failures.contains(attempt)) {
+				throw new IllegalStateException("Fail on attempt " + attempt);
 			}
 			return RepeatStatus.FINISHED;
 		}).build();
@@ -417,7 +428,11 @@ class FlowJobBuilderTests {
 
 	private JobExecution restart(Job job) throws Exception {
 		job.execute(this.execution);
-		assertEquals(BatchStatus.FAILED, this.execution.getStatus());
+		return restart(job, this.execution);
+	}
+
+	private JobExecution restart(Job job, JobExecution previous) throws Exception {
+		assertEquals(BatchStatus.FAILED, previous.getStatus());
 		JobExecution restart = this.jobRepository.createJobExecution(this.jobInstance, new JobParameters(),
 				new ExecutionContext());
 		job.execute(restart);
