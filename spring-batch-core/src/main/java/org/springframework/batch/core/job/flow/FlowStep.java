@@ -82,7 +82,7 @@ public class FlowStep extends AbstractStep {
 	protected void doExecute(StepExecution stepExecution) throws Exception {
 		try {
 			stepExecution.getExecutionContext().put(BATCH_STEP_TYPE, this.getClass().getName());
-			StepHandler stepHandler = new FlowStepHandler(getJobRepository(), stepExecution.getExecutionContext());
+			StepHandler stepHandler = new FlowStepHandler(getJobRepository(), stepExecution);
 			JobFlowExecutor executor = new JobFlowExecutor(getJobRepository(), stepHandler,
 					stepExecution.getJobExecution());
 			FlowExecutionStatus status = flow.start(executor).getStatus();
