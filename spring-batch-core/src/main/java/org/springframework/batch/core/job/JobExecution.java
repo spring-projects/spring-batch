@@ -92,7 +92,9 @@ public class JobExecution extends Entity {
 	/**
 	 * Set the {@link JobInstance} used by the {@link JobExecution}.
 	 * @param jobInstance The {@link JobInstance} used by the {@link JobExecution}.
+	 * @deprecated as of 6.2 with no replacement. Scheduled for removal in 7.0.
 	 */
+	@Deprecated(since = "6.2", forRemoval = true)
 	public void setJobInstance(JobInstance jobInstance) {
 		this.jobInstance = jobInstance;
 	}
