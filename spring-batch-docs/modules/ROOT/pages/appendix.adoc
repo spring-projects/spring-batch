@@ -106,10 +106,11 @@ This reader stores message offsets in the execution context to support restart c
 |`MimeMessageItemWriter`|Using Spring's `JavaMailSender`, items of type `MimeMessage`
             are sent as mail messages.|Yes
 |`MongoItemWriter`|Given a `MongoOperations` object, items are written with bulk
-            operations (insert, upsert, or remove, depending on the configured mode). When a
-            transaction is active, the actual write is delayed until just before the transaction
-            commits, and it is rolled back with the transaction only if the step uses a
-            `MongoTransactionManager`.|Yes
+            operations (insert, upsert, or remove, depending on the configured mode). When the
+            step uses a `MongoTransactionManager`, items are written immediately, as part of the
+            transaction, and are rolled back with it. With any other transaction manager, the
+            actual write is delayed until just before the transaction commits, and it is not rolled
+            back.|Yes
 |`PropertyExtractingDelegatingItemWriter`|Extends `AbstractMethodInvokingDelegator`
             creating arguments on the fly. Arguments are created by retrieving
             the values from the fields in the item to be processed (through a
