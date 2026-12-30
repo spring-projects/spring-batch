@@ -30,7 +30,10 @@ You can also run the application from the command line using this command:
 ./mvnw -pl org.springframework.batch:spring-batch-samples exec:java -Dexec.mainClass=org.springframework.batch.samples.shutdown.StartJobExecutionApp
 ```
 
-Get the process id from the first line of logs (needed for the stop):
+The job takes about a minute (a chunk is committed every ten seconds), so you
+have time to stop it. Get the process id from the `Process id = ...` line of the
+logs (it comes after the Maven banner when you use `exec:java`), as it is needed
+for the stop:
 
 ```
 Process id = 73280
@@ -38,7 +41,8 @@ Process id = 73280
 
 ### 2. Stop the job
 
-In a second terminal, Gracefully stop the app by running:
+In a second terminal, wait for at least one chunk to be committed (about ten
+seconds) and gracefully stop the app by running:
 
 ```
 $>kill -15 73280
@@ -68,7 +72,9 @@ $>docker exec postgres psql -U postgres -c 'select * from batch_job_execution;'
 $>docker exec postgres psql -U postgres -c 'select * from batch_step_execution;'
 ```
 
-Both the job and the step should have a `STOPPED` status.
+Both the job and the step should have a `STOPPED` status. If you stop the job
+before the first chunk is committed, `read_count` and `commit_count` are 0 and
+the restart starts from the beginning.
 
 ### 3. Restart the job
 
@@ -81,6 +87,8 @@ Or restart the execution on the command line with the following command:
 ```
 
 You should see that the job is restarted from the last commit point and completes successfully.
+
+Note that the applications do not exit when the job is finished. Stop them with `Ctrl+C`.
 
 ## Clean up
 

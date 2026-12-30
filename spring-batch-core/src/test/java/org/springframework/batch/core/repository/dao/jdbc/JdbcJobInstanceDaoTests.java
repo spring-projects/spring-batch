@@ -1,20 +1,10 @@
 /*
- * Copyright 2008-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.repository.dao.jdbc;
 
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.batch.infrastructure.support.DatabaseType;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -47,25 +37,33 @@ public class JdbcJobInstanceDaoTests {
 
 	JdbcTemplate jdbcTemplate;
 
+	private EmbeddedDatabase database;
+
 	@BeforeEach
 	void setup() throws Exception {
-		EmbeddedDatabase database = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2)
+		database = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2)
 			.addScript(DatabaseType.H2.getProductSchemaDrop())
 			.addScript(DatabaseType.H2.getProductSchema())
 			.build();
 		jdbcTemplate = new JdbcTemplate(database);
-		jdbcJobInstanceDao = new JdbcJobInstanceDao(JdbcClient.create(jdbcTemplate));
+		JdbcClient jdbcClient = JdbcClient.create(jdbcTemplate);
+		jdbcJobInstanceDao = new JdbcJobInstanceDao(jdbcClient);
 		H2SequenceMaxValueIncrementer jobInstanceIncrementer = new H2SequenceMaxValueIncrementer(database,
 				"BATCH_JOB_INSTANCE_SEQ");
 		jdbcJobInstanceDao.setJobInstanceIncrementer(jobInstanceIncrementer);
 		jdbcJobInstanceDao.afterPropertiesSet();
 
-		jdbcJobExecutionDao = new JdbcJobExecutionDao(JdbcClient.create(jdbcTemplate));
+		jdbcJobExecutionDao = new JdbcJobExecutionDao(jdbcClient);
 		H2SequenceMaxValueIncrementer jobExecutionIncrementer = new H2SequenceMaxValueIncrementer(database,
 				"BATCH_JOB_EXECUTION_SEQ");
 		jdbcJobExecutionDao.setJobExecutionIncrementer(jobExecutionIncrementer);
 		jdbcJobExecutionDao.setJobInstanceDao(jdbcJobInstanceDao);
 		jdbcJobExecutionDao.afterPropertiesSet();
+	}
+
+	@AfterEach
+	void teardown() {
+		database.shutdown();
 	}
 
 	@Test
@@ -207,6 +205,55 @@ public class JdbcJobInstanceDaoTests {
 		assertEquals(2, jobInstanceIds.size());
 		assertTrue(jobInstanceIds.contains(first.getId()));
 		assertTrue(jobInstanceIds.contains(second.getId()));
+	}
+
+	@Test
+	void testGetJobInstancesByNameDoesNotTreatUnderscoreAsWildcard() {
+		jdbcJobInstanceDao.createJobInstance("import_job", new JobParameters());
+		jdbcJobInstanceDao.createJobInstance("import-job", new JobParameters());
+
+		List<JobInstance> jobInstances = jdbcJobInstanceDao.getJobInstances("import_job");
+
+		assertEquals(1, jobInstances.size());
+		assertEquals("import_job", jobInstances.get(0).getJobName());
+	}
+
+	@Test
+	void testGetJobInstancesByNameReturnsAllTheInstancesOfTheName() {
+		jdbcJobInstanceDao.createJobInstance("job", new JobParametersBuilder().addString("run", "1").toJobParameters());
+		jdbcJobInstanceDao.createJobInstance("job", new JobParametersBuilder().addString("run", "2").toJobParameters());
+		jdbcJobInstanceDao.createJobInstance("otherJob", new JobParameters());
+
+		List<JobInstance> jobInstances = jdbcJobInstanceDao.getJobInstances("job");
+
+		assertEquals(2, jobInstances.size());
+		jobInstances.forEach(jobInstance -> assertEquals("job", jobInstance.getJobName()));
+		assertTrue(jdbcJobInstanceDao.getJobInstances("unknown").isEmpty());
+	}
+
+	@Test
+	void testGetJobInstancesByNameDoesNotTreatPercentAsWildcard() {
+		jdbcJobInstanceDao.createJobInstance("100%", new JobParameters());
+		jdbcJobInstanceDao.createJobInstance("100", new JobParameters());
+		jdbcJobInstanceDao.createJobInstance("1000", new JobParameters());
+
+		List<JobInstance> jobInstances = jdbcJobInstanceDao.getJobInstances("100%");
+
+		assertEquals(1, jobInstances.size());
+		assertEquals("100%", jobInstances.get(0).getJobName());
+		assertTrue(jdbcJobInstanceDao.getJobInstances("10%").isEmpty());
+		assertTrue(jdbcJobInstanceDao.getJobInstances("*0").isEmpty());
+	}
+
+	@Test
+	void testGetJobInstancesByNameWithBackslash() {
+		jdbcJobInstanceDao.createJobInstance("back\\slash", new JobParameters());
+		jdbcJobInstanceDao.createJobInstance("backXslash", new JobParameters());
+
+		List<JobInstance> jobInstances = jdbcJobInstanceDao.getJobInstances("back\\slash");
+
+		assertEquals(1, jobInstances.size());
+		assertEquals("back\\slash", jobInstances.get(0).getJobName());
 	}
 
 }

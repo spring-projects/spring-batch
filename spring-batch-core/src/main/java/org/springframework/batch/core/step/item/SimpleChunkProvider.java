@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-2025 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.core.step.item;
@@ -45,6 +34,7 @@ import org.jspecify.annotations.Nullable;
  * @author Dave Syer
  * @author Michael Minella
  * @author Mahmoud Ben Hassine
+ * @author Taeik Lim
  * @see ChunkOrientedTasklet
  * @deprecated Since 6.0, use
  * {@link org.springframework.batch.core.step.item.ChunkOrientedStep} instead. Scheduled
@@ -109,7 +99,7 @@ public class SimpleChunkProvider<I> implements ChunkProvider<I> {
 	 * @return the item or {@code null} if the data source is exhausted
 	 * @throws Exception is thrown if error occurs during read.
 	 */
-	@Nullable protected final I doRead() throws Exception {
+	protected final @Nullable I doRead() throws Exception {
 		try {
 			listener.beforeRead();
 			I item = itemReader.read();
@@ -184,7 +174,7 @@ public class SimpleChunkProvider<I> implements ChunkProvider<I> {
 	 * data (e.g. skips) and it wants to force a commit.
 	 * @throws Exception if there is a generic issue
 	 */
-	@Nullable protected I read(StepContribution contribution, Chunk<I> chunk) throws SkipOverflowException, Exception {
+	protected @Nullable I read(StepContribution contribution, Chunk<I> chunk) throws SkipOverflowException, Exception {
 		return doRead();
 	}
 

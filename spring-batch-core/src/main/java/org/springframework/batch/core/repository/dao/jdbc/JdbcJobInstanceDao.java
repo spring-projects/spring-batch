@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-2025 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.core.repository.dao.jdbc;
@@ -57,6 +46,8 @@ import org.springframework.util.StringUtils;
  * @author Mahmoud Ben Hassine
  * @author Parikshit Dutta
  * @author Yanming Zhou
+ * @author Jae Eok Lim
+ * @author Taeik Lim
  */
 public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements JobInstanceDao, InitializingBean {
 
@@ -116,7 +107,7 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 	private static final String FIND_JOB_INSTANCES_BY_JOB_NAME = """
 			SELECT JOB_INSTANCE_ID, JOB_NAME
 			FROM %PREFIX%JOB_INSTANCE
-			WHERE JOB_NAME LIKE :jobName
+			WHERE JOB_NAME = :jobName
 			""";
 
 	private static final String FIND_LAST_JOB_INSTANCE_BY_JOB_NAME = """
@@ -177,7 +168,7 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 	 * @throws IllegalArgumentException if any {@link JobParameters} fields are null.
 	 */
 	@Override
-	@Nullable public JobInstance getJobInstance(final String jobName, final JobParameters jobParameters) {
+	public @Nullable JobInstance getJobInstance(final String jobName, final JobParameters jobParameters) {
 
 		Assert.notNull(jobName, "Job name must not be null.");
 		Assert.notNull(jobParameters, "JobParameters must not be null.");
@@ -203,7 +194,7 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 	}
 
 	@Override
-	@Nullable public JobInstance getJobInstance(long instanceId) {
+	public @Nullable JobInstance getJobInstance(long instanceId) {
 		return getJdbcClient().sql(getQuery(GET_JOB_FROM_ID))
 			.param("jobInstanceId", instanceId)
 			.query(new JobInstanceRowMapper())
@@ -269,7 +260,7 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 	}
 
 	@Override
-	@Nullable public JobInstance getLastJobInstance(String jobName) {
+	public @Nullable JobInstance getLastJobInstance(String jobName) {
 		return getJdbcClient().sql(getQuery(FIND_LAST_JOB_INSTANCE_BY_JOB_NAME))
 			.param("jobName", jobName)
 			.query(new JobInstanceRowMapper())
@@ -278,11 +269,10 @@ public class JdbcJobInstanceDao extends AbstractJdbcBatchMetadataDao implements 
 	}
 
 	@Override
-	@Nullable
 	// TODO what is the added value of this method?
 	// TODO clients should use
 	// JobExecutionDao.getJobExecution(jobExecutionId).getJobInstance() instead
-	public JobInstance getJobInstance(JobExecution jobExecution) {
+	public @Nullable JobInstance getJobInstance(JobExecution jobExecution) {
 		return getJdbcClient().sql(getQuery(GET_JOB_FROM_EXECUTION_ID))
 			.param("jobExecutionId", jobExecution.getId())
 			.query(new JobInstanceRowMapper())

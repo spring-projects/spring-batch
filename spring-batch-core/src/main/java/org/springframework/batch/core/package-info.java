@@ -1,3 +1,8 @@
+/*
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
+ */
+
 /**
  * Core domain context for Spring Batch covering jobs, steps, configuration and execution
  * abstractions. Most classes here are interfaces with implementations saved for specific

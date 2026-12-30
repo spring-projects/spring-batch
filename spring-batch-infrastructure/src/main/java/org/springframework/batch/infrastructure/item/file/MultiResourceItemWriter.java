@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-2025 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.infrastructure.item.file;
@@ -44,6 +33,7 @@ import org.springframework.util.Assert;
  * @author Mahmoud Ben Hassine
  * @author Henning Pöttker
  * @author Jimmy Praet
+ * @author JungKyun Ryu
  */
 public class MultiResourceItemWriter<T> extends AbstractItemStreamItemWriter<T> {
 
@@ -118,9 +108,12 @@ public class MultiResourceItemWriter<T> extends AbstractItemStreamItemWriter<T> 
 	 * After this limit is exceeded the next chunk will be written into newly created
 	 * resource.
 	 * @param itemCountLimitPerResource int item threshold used to determine when a new
-	 * resource should be created.
+	 * resource should be created. Must be greater than zero.
+	 * @throws IllegalArgumentException if itemCountLimitPerResource is not greater than
+	 * zero
 	 */
 	public void setItemCountLimitPerResource(int itemCountLimitPerResource) {
+		Assert.isTrue(itemCountLimitPerResource > 0, "Item count limit per resource must be greater than zero");
 		this.itemCountLimitPerResource = itemCountLimitPerResource;
 	}
 

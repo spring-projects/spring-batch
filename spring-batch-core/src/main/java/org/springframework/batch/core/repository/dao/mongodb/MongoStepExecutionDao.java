@@ -1,17 +1,6 @@
 /*
- * Copyright 2024-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.repository.dao.mongodb;
 
@@ -41,6 +30,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * @author Mahmoud Ben Hassine
  * @author Yanming Zhou
  * @author Myeongha Shin
+ * @author Taeik Lim
  * @since 5.2.0
  */
 public class MongoStepExecutionDao extends AbstractMongoBatchMetadataDao implements StepExecutionDao {
@@ -105,9 +95,8 @@ public class MongoStepExecutionDao extends AbstractMongoBatchMetadataDao impleme
 				getCollectionName(STEP_EXECUTIONS_COLLECTION_NAME));
 	}
 
-	@Nullable
 	@Override
-	public StepExecution getStepExecution(long stepExecutionId) {
+	public @Nullable StepExecution getStepExecution(long stepExecutionId) {
 		Query query = query(where("stepExecutionId").is(stepExecutionId));
 		org.springframework.batch.core.repository.persistence.StepExecution stepExecution = this.mongoOperations
 			.findOne(query, org.springframework.batch.core.repository.persistence.StepExecution.class,
@@ -137,9 +126,8 @@ public class MongoStepExecutionDao extends AbstractMongoBatchMetadataDao impleme
 		// synchronizeStatus
 	}
 
-	@Nullable
 	@Override
-	public StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
+	public @Nullable StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
 		Query jobExecutionsQuery = query(where("jobInstanceId").is(jobInstance.getId()));
 		List<org.springframework.batch.core.repository.persistence.JobExecution> jobExecutions = this.mongoOperations
 			.find(jobExecutionsQuery, org.springframework.batch.core.repository.persistence.JobExecution.class,

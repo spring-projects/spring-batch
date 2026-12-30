@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.core.repository.dao.jdbc;
@@ -62,6 +51,7 @@ import org.springframework.util.Assert;
  * @author Baris Cubukcuoglu
  * @author Minsoo Kim
  * @author Yanming Zhou
+ * @author Taeik Lim
  * @see StepExecutionDao
  */
 public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implements StepExecutionDao, InitializingBean {
@@ -296,7 +286,7 @@ public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implement
 	}
 
 	@Override
-	@Nullable public StepExecution getStepExecution(long stepExecutionId) {
+	public @Nullable StepExecution getStepExecution(long stepExecutionId) {
 		long jobExecutionId = getJobExecutionId(stepExecutionId);
 		JobExecution jobExecution = this.jobExecutionDao.getJobExecution(jobExecutionId);
 		return getStepExecution(jobExecution, stepExecutionId);
@@ -310,9 +300,8 @@ public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implement
 	}
 
 	@Override
-	@Nullable
 	@Deprecated(since = "6.0", forRemoval = true)
-	public StepExecution getStepExecution(JobExecution jobExecution, long stepExecutionId) {
+	public @Nullable StepExecution getStepExecution(JobExecution jobExecution, long stepExecutionId) {
 		List<StepExecution> executions = getJdbcClient().sql(getQuery(GET_STEP_EXECUTION))
 			.param("stepExecutionId", stepExecutionId)
 			.query(new StepExecutionRowMapper())
@@ -347,9 +336,8 @@ public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implement
 			});
 	}
 
-	@Nullable
 	@Override
-	public StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
+	public @Nullable StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
 		// both halves of the joined row are mapped while the result set is open, so that
 		// they can be assembled once it is closed
 		record JoinedRow(StepExecutionRow stepExecutionRow, JobExecutionRow jobExecutionRow) {

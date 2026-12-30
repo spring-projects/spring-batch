@@ -1,17 +1,6 @@
 /*
- * Copyright 2025-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.step.item;
 
@@ -19,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.micrometer.observation.Observation;
 import org.apache.commons.logging.Log;
@@ -101,6 +91,7 @@ import static org.springframework.batch.core.observability.BatchMetrics.METRICS_
  * @author Taeik Lim
  * @author Kim ByeongChang
  * @author WooSeung Kim
+ * @author Gabriel Hall
  * @since 6.0
  */
 public class ChunkOrientedStep<I, O> extends AbstractStep {
@@ -325,6 +316,12 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 
 	/**
 	 * Set the {@link AsyncTaskExecutor} to use for processing items asynchronously.
+	 * <p>
+	 * One task per item of the chunk is submitted to the task executor, while items are
+	 * read and written in the thread that executes the step. The step does not limit the
+	 * number of concurrent tasks itself: the concurrency of the step is bounded only by
+	 * the task executor, that is, by its pool sizes, its queue capacity and its rejection
+	 * policy.
 	 * @param asyncTaskExecutor the asynchronous task executor to set
 	 */
 	public void setTaskExecutor(AsyncTaskExecutor asyncTaskExecutor) {
@@ -689,6 +686,14 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			writeChunk(processedChunk, scanItems, contribution, status);
 			stepExecution.incrementCommitCount();
 		}
+		catch (InterruptedException e) {
+			status.setRollbackOnly();
+			stepExecution.incrementRollbackCount();
+			stepExecution.setTerminateOnly();
+			itemProcessingTasks.forEach(task -> task.cancel(true));
+			Thread.currentThread().interrupt();
+			logger.info("Step interrupted while processing chunk");
+		}
 		catch (Exception e) {
 			status.setRollbackOnly();
 			stepExecution.incrementRollbackCount();
@@ -739,6 +744,11 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 					Chunk<O> singleItemChunk = scan(scanItem, contribution, status);
 					if (!status.isRollbackOnly()) {
 						compositeChunkListener.afterChunk(singleItemChunk);
+						// the listener may have marked the transaction rollback-only
+						if (status.isRollbackOnly()) {
+							throw new SilentlyRolledBackException(
+									"A ChunkListener marked the scanned item transaction rollback-only");
+						}
 					}
 					chunkScanEvent.skipCount = contribution.getSkipCount();
 					chunkScanEvent.commit();
@@ -763,6 +773,10 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			processedChunk = processChunk(inputChunk, readPositions, contribution, scanItems);
 			writeChunk(processedChunk, scanItems, contribution, status);
 			compositeChunkListener.afterChunk(processedChunk);
+			if (status.isRollbackOnly()) {
+				throw new SilentlyRolledBackException(
+						"A ChunkListener marked the chunk transaction rollback-only after the chunk was written");
+			}
 			stepExecution.incrementCommitCount();
 		}
 		catch (Exception e) {
@@ -820,6 +834,7 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 			this.interruptionPolicy.checkInterrupted(stepExecution);
 		}
 		catch (JobInterruptedException exception) {
+			stepExecution.setTerminateOnly();
 			return true;
 		}
 		// check external interruption via job operator
@@ -1041,18 +1056,34 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 		chunkWriteEvent.begin();
 		try (var scope = observation.openScope()) {
 			this.compositeItemWriteListener.beforeWrite(chunk);
-			doWrite(chunk);
+			Throwable retriedFailure = doWrite(chunk);
 			// the write may return normally (eg because a retried write attempt no
 			// longer throws) even though a participant (eg a JPA transaction manager,
 			// after a resource-level failure like an OptimisticLockException) has
 			// independently marked the transaction rollback-only: the chunk must not be
 			// counted as written in that case
 			if (status.isRollbackOnly()) {
+				if (retriedFailure != null) {
+					// a write attempt failed and the retry went on in the same, now
+					// doomed, transaction: further attempts cannot commit. The retry is
+					// handled as exhausted, with the exception of the failed attempt as
+					// its cause, so that the skip policy and the scan of the chunk in
+					// new transactions can recover it
+					throw new RetryException(
+							"The retried chunk write completed without an exception, but the transaction is rollback-only",
+							retriedFailure);
+				}
 				throw new SilentlyRolledBackException(
 						"The chunk write completed without an exception, but the transaction is rollback-only");
 			}
 			contribution.incrementWriteCount(chunk.size());
 			this.compositeItemWriteListener.afterWrite(chunk);
+			// a listener running inside the transaction may also mark it rollback-only
+			// without throwing (eg by catching the failure of a call that joined it)
+			if (status.isRollbackOnly()) {
+				throw new SilentlyRolledBackException(
+						"An ItemWriteListener marked the chunk transaction rollback-only after the chunk was written");
+			}
 			chunkWriteEvent.chunkWriteStatus = BatchMetrics.STATUS_SUCCESS;
 			observation.lowCardinalityKeyValue(fullyQualifiedMetricName + ".status", BatchMetrics.STATUS_SUCCESS);
 		}
@@ -1095,12 +1126,23 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 		}
 	}
 
-	private void doWrite(Chunk<O> chunk) throws Exception {
+	/*
+	 * Write the chunk. Returns the exception of the last failed attempt if the write
+	 * succeeded after a retry, or null if the first attempt succeeded.
+	 */
+	private @Nullable Throwable doWrite(Chunk<O> chunk) throws Exception {
 		if (this.faultTolerant) {
+			AtomicReference<Throwable> lastFailure = new AtomicReference<>();
 			Retryable<Void> retryableWrite = new Retryable<>() {
 				@Override
 				public Void execute() throws Throwable {
-					itemWriter.write(chunk);
+					try {
+						itemWriter.write(chunk);
+					}
+					catch (Throwable failure) {
+						lastFailure.set(failure);
+						throw failure;
+					}
 					return null;
 				}
 
@@ -1110,9 +1152,11 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 				}
 			};
 			this.retryTemplate.execute(retryableWrite);
+			return lastFailure.get();
 		}
 		else {
 			this.itemWriter.write(chunk);
+			return null;
 		}
 	}
 
@@ -1184,6 +1228,12 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 		catch (Exception listenerException) {
 			notifyChunkError(listenerException, singleItemChunk);
 			throw listenerException;
+		}
+		if (status.isRollbackOnly()) {
+			SilentlyRolledBackException rollbackOnly = new SilentlyRolledBackException(
+					"An ItemWriteListener marked the scanned item transaction rollback-only after the item was written");
+			notifyChunkError(rollbackOnly, singleItemChunk);
+			throw rollbackOnly;
 		}
 		return singleItemChunk;
 	}
@@ -1277,7 +1327,7 @@ public class ChunkOrientedStep<I, O> extends AbstractStep {
 
 		private boolean scanMode;
 
-		@Nullable private LinkedList<ScanItem<I, O>> pendingScanItems;
+		private @Nullable LinkedList<ScanItem<I, O>> pendingScanItems;
 
 		private int readsSinceCheckpoint;
 

@@ -52,8 +52,12 @@ committed.
 +
 NOTE: Note that `repository` defaults to `jobRepository` (provided through `@EnableBatchProcessing`)
 and `transactionManager` defaults to `transactionManager` (provided from the application context). The
-transaction manager is optional and defaults to a `ResourcelessTransactionManager`.
-Also, the `ItemProcessor` is optional, since the item could be
+transaction manager is optional and defaults to a `ResourcelessTransactionManager`, which
+manages no transactional resource and does not commit or roll back anything: if the step
+writes to a transactional resource (like a database), use the transaction manager of that
+resource. See also
+xref:database-tips-appendix.adoc#database-tips-jpa-stale-reads[Reading Entities Updated by Another Transaction]
+for steps that use JPA. Also, the `ItemProcessor` is optional, since the item could be
 directly passed from the reader to the writer.
 
 

@@ -1,5 +1,7 @@
 # Latest news
 
+* December 17, 2026: [Spring Batch 6.1.1 and 6.0.7 are out](https://spring.io/blog/2026/12/17/spring-batch-6)
+* November 19, 2026: [Spring Batch 6.1.0 is now GA!](https://spring.io/blog/2026/11/19/spring-batch-6-1-0-available-now)
 * October 22, 2026: [Spring Batch 6.1.0-RC1 and 6.0.6 available now](https://spring.io/blog/2026/10/22/spring-batch-6)
 * September 24, 2026: [Spring Batch 6.1.0-M2 is out!](https://spring.io/blog/2026/09/24/spring-batch-6)
 * August 20, 2026: [Spring Batch 6.0.5 and 6.1.0-M1 released](https://spring.io/blog/2026/08/20/spring-batch-6-0-5-and-6-1-0-M1-available-now)
@@ -22,7 +24,7 @@ In your favorite IDE, create a new Maven-based Java 17+ project and add the foll
     <dependency>
         <groupId>org.springframework.batch</groupId>
         <artifactId>spring-batch-core</artifactId>
-        <version>6.0.6</version>
+        <version>6.1.1</version>
     </dependency>
 </dependencies>
 ```
@@ -162,4 +164,4 @@ Please see our [code of conduct](https://github.com/spring-projects/.github/blob
 
 # License
 
-Spring Batch is Open Source software released under the [Apache 2.0 license](https://www.apache.org/licenses/LICENSE-2.0.html).
+Spring Batch is Open Source software released under the [Apache 2.0 license](https://www.apache.org/licenses/LICENSE-2.0.html), see [LICENSE](./LICENSE).

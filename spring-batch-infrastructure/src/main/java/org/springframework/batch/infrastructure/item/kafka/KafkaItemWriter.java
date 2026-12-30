@@ -1,22 +1,11 @@
 /*
- * Copyright 2019-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.infrastructure.item.kafka;
 
-import org.jspecify.annotations.Nullable;
+import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.ItemWriter;
 import org.springframework.batch.infrastructure.item.KeyValueItemWriter;
 import org.springframework.core.convert.converter.Converter;
@@ -42,6 +31,7 @@ import java.util.concurrent.TimeUnit;
  * @author Mathieu Ouellet
  * @author Mahmoud Ben Hassine
  * @author Stefano Cordio
+ * @author Cobi Eun
  * @since 4.2
  *
  */
@@ -63,6 +53,23 @@ public class KafkaItemWriter<K, T> extends KeyValueItemWriter<K, T> {
 		super(itemKeyMapper);
 		Assert.notNull(kafkaTemplate, "KafkaTemplate must not be null");
 		this.kafkaTemplate = kafkaTemplate;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 * <p>
+	 * The pending send futures of a write call are discarded when this method returns or
+	 * throws, so futures from a failed write are not carried over to subsequent calls.
+	 * Sends that were already handed to the producer are not cancelled.
+	 */
+	@Override
+	public void write(Chunk<? extends T> chunk) throws Exception {
+		try {
+			super.write(chunk);
+		}
+		finally {
+			this.completableFutures.clear();
+		}
 	}
 
 	@Override

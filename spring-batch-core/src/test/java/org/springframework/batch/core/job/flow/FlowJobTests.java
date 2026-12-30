@@ -1,23 +1,13 @@
 /*
- * Copyright 2006-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.job.flow;
 
 import org.springframework.batch.infrastructure.support.DatabaseType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.scope.ScopedObject;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.JobExecution;
@@ -38,6 +28,7 @@ import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.repository.support.JdbcJobRepositoryFactoryBean;
 import org.springframework.batch.core.step.StepSupport;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
+import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
@@ -49,6 +40,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -114,9 +106,7 @@ public class FlowJobTests {
 		transitions.add(StateTransition.createEndStateTransition(new EndState(FlowExecutionStatus.COMPLETED, "end0")));
 		flow.setStateTransitions(transitions);
 		flow.afterPropertiesSet();
-		job.setFlow(flow);
-		job.afterPropertiesSet();
-		assertEquals(Set.of("step1"), job.findDuplicateStepNames());
+		assertEquals(Set.of("step1"), FlowJob.DuplicateStepNamesChecker.findDuplicateStepNames(flow));
 	}
 
 	@Test
@@ -136,9 +126,7 @@ public class FlowJobTests {
 		transitions.add(StateTransition.createEndStateTransition(new EndState(FlowExecutionStatus.COMPLETED, "end0")));
 		flow.setStateTransitions(transitions);
 		flow.afterPropertiesSet();
-		job.setFlow(flow);
-		job.afterPropertiesSet();
-		assertEquals(Set.of("step1"), job.findDuplicateStepNames());
+		assertEquals(Set.of("step1"), FlowJob.DuplicateStepNamesChecker.findDuplicateStepNames(flow));
 	}
 
 	@Test
@@ -151,9 +139,7 @@ public class FlowJobTests {
 		transitions.add(StateTransition.createEndStateTransition(new EndState(FlowExecutionStatus.COMPLETED, "end0")));
 		flow.setStateTransitions(transitions);
 		flow.afterPropertiesSet();
-		job.setFlow(flow);
-		job.afterPropertiesSet();
-		assertEquals(Set.of(), job.findDuplicateStepNames());
+		assertEquals(Set.of(), FlowJob.DuplicateStepNamesChecker.findDuplicateStepNames(flow));
 	}
 
 	@Test
@@ -743,6 +729,77 @@ public class FlowJobTests {
 	 * @author Dave Syer
 	 *
 	 */
+	@Test
+	void testScopedStepsAreNotCreatedWhenCheckingForDuplicateStepNames() throws Exception {
+		ScopedStep scopedStep = new ScopedStep();
+		job.setFlow(flowWithUntakenBranchTo(scopedStep));
+		job.afterPropertiesSet();
+		job.execute(jobExecution);
+		assertFalse(scopedStep.created);
+		assertEquals(BatchStatus.COMPLETED, jobExecution.getStatus());
+		assertEquals(1, jobExecution.getStepExecutions().size());
+	}
+
+	@Test
+	void testFailureWhenCheckingStepNamesDoesNotFailTheCreationOfTheJob() throws Exception {
+		// a step that cannot be created, such as a lazy resolution proxy whose target
+		// fails to initialize, on a branch that the flow does not take
+		Step stepThatCannotBeCreated = new StubStep("step2") {
+			@Override
+			public String getName() {
+				throw new BeanCreationException("step2", "The step cannot be created");
+			}
+		};
+		job.setFlow(flowWithUntakenBranchTo(stepThatCannotBeCreated));
+		job.afterPropertiesSet();
+		job.execute(jobExecution);
+		assertEquals(BatchStatus.COMPLETED, jobExecution.getStatus());
+		assertEquals(1, jobExecution.getStepExecutions().size());
+	}
+
+	private Flow flowWithUntakenBranchTo(Step step) throws Exception {
+		SimpleFlow flow = new SimpleFlow("job");
+		List<StateTransition> transitions = new ArrayList<>();
+		StepState step1 = new StepState(new StubStep("step1"));
+		transitions.add(StateTransition.createStateTransition(step1, ExitStatus.COMPLETED.getExitCode(), "end0"));
+		transitions.add(StateTransition.createStateTransition(step1, "NEVER", "step2"));
+		transitions.add(StateTransition.createStateTransition(new StepState("step2", step), "end0"));
+		transitions.add(StateTransition.createEndStateTransition(new EndState(FlowExecutionStatus.COMPLETED, "end0")));
+		flow.setStateTransitions(transitions);
+		flow.afterPropertiesSet();
+		return flow;
+	}
+
+	/**
+	 * A scoped step that records whether its target was created.
+	 */
+	private static class ScopedStep implements Step, ScopedObject {
+
+		private boolean created;
+
+		@Override
+		public String getName() {
+			this.created = true;
+			return "step2";
+		}
+
+		@Override
+		public void execute(StepExecution stepExecution) {
+			this.created = true;
+		}
+
+		@Override
+		public Object getTargetObject() {
+			this.created = true;
+			return this;
+		}
+
+		@Override
+		public void removeFromScope() {
+		}
+
+	}
+
 	private class StubStep extends StepSupport {
 
 		private StubStep(String name) {

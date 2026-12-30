@@ -1,22 +1,12 @@
 /*
- * Copyright 2008-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.repository.dao;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.sql.Timestamp;
@@ -38,6 +28,7 @@ import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.repository.ExecutionContextSerializer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -78,6 +69,44 @@ class Jackson2ExecutionContextStringSerializerTests extends AbstractExecutionCon
 		InputStream in = new ByteArrayInputStream(os.toByteArray());
 
 		assertDoesNotThrow(() -> j.deserialize(in));
+	}
+
+	@Test
+	void testArraySerialization() throws IOException {
+		// given
+		Map<String, Object> context = new HashMap<>();
+		context.put("strings", new String[] { "foo", "bar" });
+		context.put("longs", new Long[] { 1L, 2L });
+		context.put("ints", new int[] { 1, 2 });
+		context.put("matrix", new String[][] { { "a" }, { "b", "c" } });
+
+		// when
+		ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+		serializer.serialize(context, outputStream);
+		InputStream inputStream = new ByteArrayInputStream(outputStream.toByteArray());
+		Map<String, Object> deserializedContext = serializer.deserialize(inputStream);
+
+		// then
+		assertArrayEquals(new String[] { "foo", "bar" }, (String[]) deserializedContext.get("strings"));
+		assertArrayEquals(new Long[] { 1L, 2L }, (Long[]) deserializedContext.get("longs"));
+		assertArrayEquals(new int[] { 1, 2 }, (int[]) deserializedContext.get("ints"));
+		assertArrayEquals(new String[][] { { "a" }, { "b", "c" } }, (String[][]) deserializedContext.get("matrix"));
+	}
+
+	@Test
+	void testArrayOfUntrustedTypeIsRejected() throws IOException {
+		// given
+		Map<String, Object> context = new HashMap<>();
+		context.put("files", new File[] { new File("foo") });
+
+		// when
+		ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+		serializer.serialize(context, outputStream);
+		InputStream inputStream = new ByteArrayInputStream(outputStream.toByteArray());
+
+		// then
+		Exception exception = assertThrows(Exception.class, () -> serializer.deserialize(inputStream));
+		assertTrue(exception.getMessage().contains("is not trusted"), "message was: " + exception.getMessage());
 	}
 
 	@Test

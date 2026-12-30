@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-2023 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.infrastructure.item.file;
@@ -31,7 +20,6 @@ import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemStreamException;
 import org.springframework.batch.infrastructure.item.UnexpectedInputException;
-import org.springframework.batch.infrastructure.item.file.FlatFileItemWriter;
 import org.springframework.batch.infrastructure.item.file.transform.PassThroughLineAggregator;
 import org.springframework.batch.infrastructure.support.transaction.ResourcelessTransactionManager;
 import org.springframework.core.io.FileSystemResource;
@@ -47,6 +35,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Tests of regular usage for {@link FlatFileItemWriter} Exception cases will be in
@@ -471,13 +461,12 @@ class FlatFileItemWriterTests {
 	@Test
 	void testOpenWithNonWritableFile() throws Exception {
 		writer = new FlatFileItemWriter<>(new PassThroughLineAggregator<>());
-		FileSystemResource file = new FileSystemResource("target/no-such-file.foo");
-		writer.setResource(file);
-		new File(file.getFile().getParent()).mkdirs();
-		file.getFile().createNewFile();
-		assertTrue(file.exists(), "Test file must exist: " + file);
-		assertTrue(file.getFile().setReadOnly(), "Test file set to read-only: " + file);
-		assertFalse(file.getFile().canWrite(), "Should be readonly file: " + file);
+		File file = mock();
+		when(file.exists()).thenReturn(true);
+		when(file.canWrite()).thenReturn(false);
+		WritableResource resource = mock();
+		when(resource.getFile()).thenReturn(file);
+		writer.setResource(resource);
 		writer.afterPropertiesSet();
 		Exception exception = assertThrows(IllegalStateException.class, () -> writer.open(executionContext));
 		String message = exception.getMessage();

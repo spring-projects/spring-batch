@@ -86,6 +86,16 @@ Giving every scanned item its own transaction matters for writers whose failures
 underlying resource. A `JpaItemWriter` whose `flush()` fails marks the persistence context
 as rollback-only, which would make every subsequent item in the same transaction fail too.
 
+This also makes skip the right way to handle transient write failures that make the chunk
+transaction unusable, such as a `DeadlockLoserDataAccessException` on a database that
+aborts the whole transaction when a statement fails (such as PostgreSQL): an in-place
+retry cannot recover from them (see
+xref:step/chunk-oriented-processing/retry-logic.adoc#retryAndTransactions[Retry and Transactions]),
+whereas the scan re-attempts each item in a new transaction. Note that each scanned item
+gets a single attempt: if it fails again, it is skipped (counted, reported to the
+`SkipListener`, and checked against the skip limit), even if the cause of the failure was
+transient.
+
 By default, the `ItemProcessor` is *transactional*, which means it is re-invoked for every
 item that is re-attempted during a chunk scan. The output produced in the rolled back
 transaction is discarded. This is the safe default, because the writer may have mutated the

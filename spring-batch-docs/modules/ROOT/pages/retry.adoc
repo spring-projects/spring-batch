@@ -9,8 +9,10 @@
 To make processing more robust and less prone to failure, it sometimes helps to
 automatically retry a failed operation in case it might succeed on a subsequent attempt.
 Errors that are susceptible to intermittent failure are often transient in nature.
-Examples include remote calls to a web service that fails because of a network glitch or a
-`DeadlockLoserDataAccessException` in a database update.
+Examples include remote calls to a web service that fails because of a network glitch.
+Within a chunk-oriented step, a retry runs in the chunk transaction, which limits the
+failures it can recover from, as explained in
+xref:step/chunk-oriented-processing/retry-logic.adoc#retryAndTransactions[Retry and Transactions].
 
 [NOTE]
 ====

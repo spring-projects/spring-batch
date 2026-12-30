@@ -105,9 +105,11 @@ This reader stores message offsets in the execution context to support restart c
             A delete flag can also be configured to send delete events to the topic.|No
 |`MimeMessageItemWriter`|Using Spring's `JavaMailSender`, items of type `MimeMessage`
             are sent as mail messages.|Yes
-|`MongoItemWriter`|Given a `MongoOperations` object, items are written
-            through the `MongoOperations.save(Object)` method.  The actual write is delayed
-            until the last possible moment before the transaction commits.|Yes
+|`MongoItemWriter`|Given a `MongoOperations` object, items are written with bulk
+            operations (insert, upsert, or remove, depending on the configured mode). When a
+            transaction is active, the actual write is delayed until just before the transaction
+            commits, and it is rolled back with the transaction only if the step uses a
+            `MongoTransactionManager`.|Yes
 |`PropertyExtractingDelegatingItemWriter`|Extends `AbstractMethodInvokingDelegator`
             creating arguments on the fly. Arguments are created by retrieving
             the values from the fields in the item to be processed (through a

@@ -23,5 +23,5 @@ You can run the sample from the command line as following:
 
 ```
 $>cd spring-batch-samples
-$>../mvnw -Dtest=RemoteLauncherTests#testPauseJob test
+$>../mvnw -Dtest=RemoteLauncherFunctionalTests#testPauseJob test
 ```

@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-2025 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.core.repository.dao;
@@ -31,6 +20,7 @@ import org.jspecify.annotations.Nullable;
  * @author Robert Kasanicky
  * @author Michael Minella
  * @author Mahmoud Ben Hassine
+ * @author Taeik Lim
  *
  */
 public interface JobInstanceDao {
@@ -72,10 +62,9 @@ public interface JobInstanceDao {
 	 * @return the JobInstance for the provided execution or {@code null} if it doesn't
 	 * exist.
 	 */
-	@Nullable
 	// TODO what is the added value of this? client should call
 	// jobExecution.getJobInstance()
-	JobInstance getJobInstance(JobExecution jobExecution);
+	@Nullable JobInstance getJobInstance(JobExecution jobExecution);
 
 	/**
 	 * Fetch the last job instances with the provided name, sorted backwards by primary
@@ -107,7 +96,7 @@ public interface JobInstanceDao {
 	 *
 	 * @since 4.2
 	 */
-	@Nullable default JobInstance getLastJobInstance(String jobName) {
+	default @Nullable JobInstance getLastJobInstance(String jobName) {
 		throw new UnsupportedOperationException();
 	}
 

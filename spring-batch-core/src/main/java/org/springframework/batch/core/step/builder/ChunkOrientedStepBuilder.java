@@ -1,17 +1,6 @@
 /*
- * Copyright 2025-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.step.builder;
 
@@ -360,7 +349,8 @@ public class ChunkOrientedStepBuilder<I, O> extends StepBuilderHelper<ChunkOrien
 	 * via {@link #retry(Class[])}, the default is to retry all {@link Exception} types
 	 * but not {@link Error} types (e.g., OutOfMemoryError, StackOverflowError). This
 	 * ensures that fatal JVM errors fail immediately rather than being retried.
-	 * @param retryLimit the maximum number of retry attempts
+	 * @param retryLimit the maximum number of retries after the first attempt (a limit of
+	 * {@code n} allows up to {@code n + 1} attempts)
 	 * @return this for fluent chaining
 	 * @since 6.0
 	 */
@@ -420,6 +410,14 @@ public class ChunkOrientedStepBuilder<I, O> extends StepBuilderHelper<ChunkOrien
 	 * Set the asynchronous task executor to be used for processing items concurrently.
 	 * This allows for concurrent processing of items, improving performance and
 	 * throughput. If not set, the step will process items sequentially.
+	 * <p>
+	 * For each chunk, items are read and written in the thread that executes the step,
+	 * and one task per item is submitted to the task executor to process it. The step
+	 * does not limit the number of concurrent tasks itself: the concurrency of the step
+	 * is bounded only by the task executor, that is, by its pool sizes, its queue
+	 * capacity and its rejection policy. For example, with a
+	 * {@code ThreadPoolTaskExecutor}, a queue capacity of at least the chunk size ensures
+	 * that no task is rejected.
 	 * @param asyncTaskExecutor the asynchronous task executor to use
 	 * @return this for fluent chaining
 	 */

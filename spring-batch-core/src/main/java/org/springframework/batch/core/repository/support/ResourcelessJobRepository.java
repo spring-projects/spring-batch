@@ -1,17 +1,6 @@
 /*
- * Copyright 2024-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.repository.support;
 
@@ -52,6 +41,7 @@ import org.springframework.batch.infrastructure.support.transaction.Resourceless
  * @author Sanghyuk Jung
  * @author Andrey Litvitski
  * @author Yanming Zhou
+ * @author Taeik Lim
  */
 public class ResourcelessJobRepository implements JobRepository {
 
@@ -100,7 +90,7 @@ public class ResourcelessJobRepository implements JobRepository {
 		if (this.jobInstance == null) {
 			return Collections.emptyList();
 		}
-		return Collections.singletonList(this.jobInstance.getJobName());
+		return List.of(this.jobInstance.getJobName());
 	}
 
 	/*
@@ -114,7 +104,7 @@ public class ResourcelessJobRepository implements JobRepository {
 		if (this.jobInstance == null || !this.jobInstance.getJobName().equals(jobName)) {
 			return Collections.emptyList();
 		}
-		return Collections.singletonList(this.jobInstance);
+		return List.of(this.jobInstance);
 	}
 
 	/**
@@ -129,11 +119,11 @@ public class ResourcelessJobRepository implements JobRepository {
 		if (this.jobInstance == null || !this.jobInstance.getJobName().equals(jobName)) {
 			return Collections.emptyList();
 		}
-		return Collections.singletonList(this.jobInstance);
+		return List.of(this.jobInstance);
 	}
 
 	@Override
-	@Nullable public JobInstance getJobInstance(long instanceId) {
+	public @Nullable JobInstance getJobInstance(long instanceId) {
 		if (this.jobInstance == null || !(this.jobInstance.getId() == instanceId)) {
 			return null;
 		}
@@ -141,7 +131,7 @@ public class ResourcelessJobRepository implements JobRepository {
 	}
 
 	@Override
-	@Nullable public JobInstance getLastJobInstance(String jobName) {
+	public @Nullable JobInstance getLastJobInstance(String jobName) {
 		if (this.jobInstance == null || !this.jobInstance.getJobName().equals(jobName)) {
 			return null;
 		}
@@ -149,7 +139,7 @@ public class ResourcelessJobRepository implements JobRepository {
 	}
 
 	@Override
-	@Nullable public JobInstance getJobInstance(String jobName, JobParameters jobParameters) {
+	public @Nullable JobInstance getJobInstance(String jobName, JobParameters jobParameters) {
 		if (this.jobInstance == null || !this.jobInstance.getJobName().equals(jobName)) {
 			return null;
 		}
@@ -205,7 +195,7 @@ public class ResourcelessJobRepository implements JobRepository {
 	 */
 
 	@Override
-	@Nullable public JobExecution getJobExecution(long executionId) {
+	public @Nullable JobExecution getJobExecution(long executionId) {
 		if (this.jobExecution == null || !(this.jobExecution.getId() == executionId)) {
 			return null;
 		}
@@ -213,7 +203,7 @@ public class ResourcelessJobRepository implements JobRepository {
 	}
 
 	@Override
-	@Nullable public JobExecution getLastJobExecution(String jobName, JobParameters jobParameters) {
+	public @Nullable JobExecution getLastJobExecution(String jobName, JobParameters jobParameters) {
 		if (this.jobInstance == null || !this.jobInstance.getJobName().equals(jobName)) {
 			return null;
 		}
@@ -221,8 +211,8 @@ public class ResourcelessJobRepository implements JobRepository {
 	}
 
 	@Override
-	@Nullable public JobExecution getLastJobExecution(JobInstance jobInstance) {
-		if (this.jobInstance == null || !(this.jobInstance.getId() == jobInstance.getId())) {
+	public @Nullable JobExecution getLastJobExecution(JobInstance jobInstance) {
+		if (this.jobInstance == null || this.jobInstance.getId() != jobInstance.getId()) {
 			return null;
 		}
 		return this.jobExecution;
@@ -230,19 +220,19 @@ public class ResourcelessJobRepository implements JobRepository {
 
 	@Override
 	public List<JobExecution> getJobExecutions(JobInstance jobInstance) {
-		if (this.jobInstance == null || !(this.jobInstance.getId() == jobInstance.getId())) {
+		if (this.jobInstance == null || this.jobInstance.getId() != jobInstance.getId()) {
 			return Collections.emptyList();
 		}
 		if (this.jobExecution == null) {
 			return Collections.emptyList();
 		}
-		return Collections.singletonList(this.jobExecution);
+		return List.of(this.jobExecution);
 	}
 
 	@Override
 	public JobExecution createJobExecution(JobInstance jobInstance, JobParameters jobParameters,
 			ExecutionContext executionContext) {
-		if (this.jobInstance == null || !(this.jobInstance.getId() == jobInstance.getId())) {
+		if (this.jobInstance == null || this.jobInstance.getId() != jobInstance.getId()) {
 			throw new IllegalStateException(
 					"The job instance passed as a parameter is not recognized by this job repository");
 		}
@@ -299,7 +289,7 @@ public class ResourcelessJobRepository implements JobRepository {
 
 	@Deprecated(since = "6.0", forRemoval = true)
 	@Override
-	@Nullable public StepExecution getStepExecution(long jobExecutionId, long stepExecutionId) {
+	public @Nullable StepExecution getStepExecution(long jobExecutionId, long stepExecutionId) {
 		if (this.jobExecution == null || !(this.jobExecution.getId() == jobExecutionId)) {
 			return null;
 		}
@@ -317,7 +307,7 @@ public class ResourcelessJobRepository implements JobRepository {
 	 * @since 6.0
 	 */
 	@Override
-	@Nullable public StepExecution getStepExecution(long stepExecutionId) {
+	public @Nullable StepExecution getStepExecution(long stepExecutionId) {
 		if (this.jobExecution == null) {
 			return null;
 		}
@@ -329,7 +319,7 @@ public class ResourcelessJobRepository implements JobRepository {
 	}
 
 	@Override
-	@Nullable public StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
+	public @Nullable StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
 		if (this.jobExecution == null || !(this.jobExecution.getJobInstance().getId() == jobInstance.getId())) {
 			return null;
 		}

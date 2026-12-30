@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.test;
@@ -63,6 +52,7 @@ import org.jspecify.annotations.Nullable;
  * @author Dan Garrette
  * @author Lucas Ward
  * @author Mahmoud Ben Hassine
+ * @author Taeik Lim
  * @since 2.0
  * @see SimpleJob
  * @deprecated since 6.0 in favor of
@@ -140,7 +130,7 @@ public class StepRunner {
 	 * @return JobExecution
 	 */
 	public JobExecution launchStep(Step step, JobParameters jobParameters,
-			@Nullable final ExecutionContext jobExecutionContext) {
+			final @Nullable ExecutionContext jobExecutionContext) {
 		//
 		// Create a fake job
 		//

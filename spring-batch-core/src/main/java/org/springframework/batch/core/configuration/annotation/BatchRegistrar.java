@@ -1,17 +1,6 @@
 /*
- * Copyright 2022-2025 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.configuration.annotation;
 
@@ -46,6 +35,7 @@ import org.springframework.util.StringUtils;
  * @since 5.0
  * @see EnableBatchProcessing
  */
+@SuppressWarnings("removal")
 class BatchRegistrar implements ImportBeanDefinitionRegistrar {
 
 	private static final Log LOGGER = LogFactory.getLog(BatchRegistrar.class);
@@ -129,14 +119,10 @@ class BatchRegistrar implements ImportBeanDefinitionRegistrar {
 		}
 
 		String charset = jdbcJobRepositoryAnnotation.charset();
-		if (charset != null) {
-			beanDefinitionBuilder.addPropertyValue("charset", Charset.forName(charset));
-		}
+		beanDefinitionBuilder.addPropertyValue("charset", Charset.forName(charset));
 
 		String tablePrefix = jdbcJobRepositoryAnnotation.tablePrefix();
-		if (tablePrefix != null) {
-			beanDefinitionBuilder.addPropertyValue("tablePrefix", tablePrefix);
-		}
+		beanDefinitionBuilder.addPropertyValue("tablePrefix", tablePrefix);
 
 		String databaseType = jdbcJobRepositoryAnnotation.databaseType();
 		if (StringUtils.hasText(databaseType)) {
@@ -154,9 +140,7 @@ class BatchRegistrar implements ImportBeanDefinitionRegistrar {
 				jdbcJobRepositoryAnnotation.validateTransactionState());
 
 		Isolation isolationLevelForCreate = jdbcJobRepositoryAnnotation.isolationLevelForCreate();
-		if (isolationLevelForCreate != null) {
-			beanDefinitionBuilder.addPropertyValue("isolationLevelForCreateEnum", isolationLevelForCreate);
-		}
+		beanDefinitionBuilder.addPropertyValue("isolationLevelForCreateEnum", isolationLevelForCreate);
 
 		String jobKeyGeneratorRef = jdbcJobRepositoryAnnotation.jobKeyGeneratorRef();
 		if (registry.containsBeanDefinition(jobKeyGeneratorRef)) {
@@ -182,14 +166,10 @@ class BatchRegistrar implements ImportBeanDefinitionRegistrar {
 			beanDefinitionBuilder.addPropertyReference("transactionManager", transactionManagerRef);
 		}
 		Isolation isolationLevelForCreate = mongoJobRepositoryAnnotation.isolationLevelForCreate();
-		if (isolationLevelForCreate != null) {
-			beanDefinitionBuilder.addPropertyValue("isolationLevelForCreateEnum", isolationLevelForCreate);
-		}
+		beanDefinitionBuilder.addPropertyValue("isolationLevelForCreateEnum", isolationLevelForCreate);
 
 		String collectionPrefix = mongoJobRepositoryAnnotation.collectionPrefix();
-		if (collectionPrefix != null) {
-			beanDefinitionBuilder.addPropertyValue("collectionPrefix", collectionPrefix);
-		}
+		beanDefinitionBuilder.addPropertyValue("collectionPrefix", collectionPrefix);
 
 		String jobKeyGeneratorRef = mongoJobRepositoryAnnotation.jobKeyGeneratorRef();
 		if (registry.containsBeanDefinition(jobKeyGeneratorRef)) {
@@ -254,7 +234,7 @@ class BatchRegistrar implements ImportBeanDefinitionRegistrar {
 		if (registry.containsBeanDefinition(taskExecutorRef)) {
 			beanDefinitionBuilder.addPropertyReference("taskExecutor", taskExecutorRef);
 		}
-		@SuppressWarnings("removal")
+
 		String jobParametersConverterRef = batchAnnotation.jobParametersConverterRef();
 		if (registry.containsBeanDefinition(jobParametersConverterRef)) {
 			beanDefinitionBuilder.addPropertyReference("jobParametersConverter", jobParametersConverterRef);

@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-2025 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.core.repository.explore.support;
@@ -33,6 +22,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.interceptor.NameMatchTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.util.Assert;
 
 /**
@@ -42,21 +32,16 @@ import org.springframework.util.Assert;
  * @see JobExplorerFactoryBean
  * @author Dave Syer
  * @author Mahmoud Ben Hassine
+ * @author Yanming Zhou
  * @since 2.0
  * @deprecated since 6.0 with no replacement. Scheduled for removal in 6.2 or later.
  */
 @Deprecated(since = "6.0", forRemoval = true)
 public abstract class AbstractJobExplorerFactoryBean implements FactoryBean<JobExplorer>, InitializingBean {
 
-	private static final String TRANSACTION_ISOLATION_LEVEL_PREFIX = "ISOLATION_";
-
-	private static final String TRANSACTION_PROPAGATION_PREFIX = "PROPAGATION_";
-
 	private PlatformTransactionManager transactionManager;
 
 	private TransactionAttributeSource transactionAttributeSource;
-
-	private final ProxyFactory proxyFactory = new ProxyFactory();
 
 	/**
 	 * Creates a job instance data access object (DAO).
@@ -121,8 +106,9 @@ public abstract class AbstractJobExplorerFactoryBean implements FactoryBean<JobE
 		Assert.notNull(this.transactionManager, "TransactionManager must not be null.");
 		if (this.transactionAttributeSource == null) {
 			Properties transactionAttributes = new Properties();
-			String transactionProperties = String.join(",", TRANSACTION_PROPAGATION_PREFIX + Propagation.SUPPORTS,
-					TRANSACTION_ISOLATION_LEVEL_PREFIX + Isolation.DEFAULT);
+			String transactionProperties = String.join(",",
+					DefaultTransactionDefinition.PREFIX_PROPAGATION + Propagation.SUPPORTS,
+					DefaultTransactionDefinition.PREFIX_ISOLATION + Isolation.DEFAULT);
 			transactionAttributes.setProperty("get*", transactionProperties);
 			transactionAttributes.setProperty("find*", transactionProperties);
 			this.transactionAttributeSource = new NameMatchTransactionAttributeSource();
@@ -143,6 +129,7 @@ public abstract class AbstractJobExplorerFactoryBean implements FactoryBean<JobE
 
 	@Override
 	public JobExplorer getObject() throws Exception {
+		ProxyFactory proxyFactory = new ProxyFactory();
 		TransactionInterceptor advice = new TransactionInterceptor((TransactionManager) this.transactionManager,
 				this.transactionAttributeSource);
 		proxyFactory.addAdvice(advice);

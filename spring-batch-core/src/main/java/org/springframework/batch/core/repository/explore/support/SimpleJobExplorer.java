@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-2025 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.core.repository.explore.support;
@@ -45,6 +34,7 @@ import java.util.Set;
  * @author Parikshit Dutta
  * @author Glenn Renfro
  * @author Yanming Zhou
+ * @author Taeik Lim
  * @see JobExplorer
  * @see JobInstanceDao
  * @see JobExecutionDao
@@ -120,21 +110,18 @@ public class SimpleJobExplorer implements JobExplorer {
 		return getJobInstances(jobName, start, count);
 	}
 
-	@Nullable
 	@Override
-	public JobInstance getJobInstance(long instanceId) {
+	public @Nullable JobInstance getJobInstance(long instanceId) {
 		return jobInstanceDao.getJobInstance(instanceId);
 	}
 
-	@Nullable
 	@Override
-	public JobInstance getJobInstance(String jobName, JobParameters jobParameters) {
+	public @Nullable JobInstance getJobInstance(String jobName, JobParameters jobParameters) {
 		return jobInstanceDao.getJobInstance(jobName, jobParameters);
 	}
 
-	@Nullable
 	@Override
-	public JobInstance getLastJobInstance(String jobName) {
+	public @Nullable JobInstance getLastJobInstance(String jobName) {
 		return jobInstanceDao.getLastJobInstance(jobName);
 	}
 
@@ -178,9 +165,8 @@ public class SimpleJobExplorer implements JobExplorer {
 		return executions;
 	}
 
-	@Nullable
 	@Override
-	public JobExecution getLastJobExecution(JobInstance jobInstance) {
+	public @Nullable JobExecution getLastJobExecution(JobInstance jobInstance) {
 		JobExecution lastJobExecution = jobExecutionDao.getLastJobExecution(jobInstance);
 		if (lastJobExecution != null) {
 			fillJobExecutionDependencies(lastJobExecution);
@@ -203,7 +189,7 @@ public class SimpleJobExplorer implements JobExplorer {
 	}
 
 	@Override
-	@Nullable public JobExecution getLastJobExecution(String jobName, JobParameters jobParameters) {
+	public @Nullable JobExecution getLastJobExecution(String jobName, JobParameters jobParameters) {
 		JobInstance jobInstance = jobInstanceDao.getJobInstance(jobName, jobParameters);
 		if (jobInstance == null) {
 			return null;
@@ -228,9 +214,8 @@ public class SimpleJobExplorer implements JobExplorer {
 		return executions;
 	}
 
-	@Nullable
 	@Override
-	public JobExecution getJobExecution(long executionId) {
+	public @Nullable JobExecution getJobExecution(long executionId) {
 		JobExecution jobExecution = jobExecutionDao.getJobExecution(executionId);
 		if (jobExecution == null) {
 			return null;
@@ -261,9 +246,8 @@ public class SimpleJobExplorer implements JobExplorer {
 	 */
 
 	@Deprecated(since = "6.0", forRemoval = true)
-	@Nullable
 	@Override
-	public StepExecution getStepExecution(long jobExecutionId, long executionId) {
+	public @Nullable StepExecution getStepExecution(long jobExecutionId, long executionId) {
 		JobExecution jobExecution = jobExecutionDao.getJobExecution(jobExecutionId);
 		if (jobExecution == null) {
 			return null;
@@ -275,7 +259,7 @@ public class SimpleJobExplorer implements JobExplorer {
 	}
 
 	@Override
-	@Nullable public StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
+	public @Nullable StepExecution getLastStepExecution(JobInstance jobInstance, String stepName) {
 		StepExecution latest = stepExecutionDao.getLastStepExecution(jobInstance, stepName);
 
 		if (latest != null) {

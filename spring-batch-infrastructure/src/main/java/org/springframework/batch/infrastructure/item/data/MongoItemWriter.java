@@ -1,17 +1,6 @@
 /*
- * Copyright 2012-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.infrastructure.item.data;
@@ -42,10 +31,20 @@ import org.springframework.util.StringUtils;
 /**
  * <p>
  * A {@link ItemWriter} implementation that writes to a MongoDB store using an
- * implementation of Spring Data's {@link MongoOperations}. Since MongoDB is not a
- * transactional store, a best effort is made to persist written data at the last moment,
- * yet still honor job status contracts. No attempt to roll back is made if an error
- * occurs during writing.
+ * implementation of Spring Data's {@link MongoOperations}, with bulk operations (insert,
+ * upsert or remove, depending on the {@link Mode}).
+ * </p>
+ *
+ * <p>
+ * When a transaction is active, the items are buffered and written just before the
+ * transaction commits. With a {@code MongoTransactionManager} (MongoDB 4.0 or later on a
+ * replica set, 4.2 or later on a sharded cluster), the writes are part of the transaction
+ * and are rolled back with it. With any other transaction manager (like the default
+ * {@code ResourcelessTransactionManager} of steps), the writes are not transactional:
+ * they are performed as late as possible, but they are not rolled back if an error
+ * occurs. Since the items are written when the transaction commits, write errors are
+ * thrown outside the call to {@link #write(Chunk)}, so the skip and retry policies of a
+ * fault-tolerant step do not apply to them.
  * </p>
  *
  * <p>

@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.infrastructure.item.database;
@@ -76,6 +65,8 @@ import org.springframework.util.Assert;
  * @author Stefano Cordio
  * @author Jimmy Praet
  * @author Duyeor Kim
+ * @author WooSeung Kim
+ * @author Jinhui Kim
  * @since 2.0
  */
 public class JdbcPagingItemReader<T> extends AbstractPagingItemReader<T> implements InitializingBean {
@@ -242,6 +233,10 @@ public class JdbcPagingItemReader<T> extends AbstractPagingItemReader<T> impleme
 			query = Collections.emptyList();
 		}
 
+		// only move past the page once it has been read
+		if (rowCallback.sortKeyValues != null) {
+			this.startAfterValues = rowCallback.sortKeyValues;
+		}
 		results.addAll(query);
 	}
 
@@ -320,14 +315,42 @@ public class JdbcPagingItemReader<T> extends AbstractPagingItemReader<T> impleme
 		return parameterList;
 	}
 
+	/**
+	 * Return the last identifier of the given sort key: the part after the last dot that
+	 * is not inside double quotes, with leading and trailing spaces removed. For example,
+	 * both {@code "A"} and {@code t."A"} yield {@code "A"}, and {@code t.id} yields
+	 * {@code id}. Only ANSI double quotes ({@code "}) delimit an identifier: identifiers
+	 * quoted with backticks or brackets are out of scope, because those databases may
+	 * still compare them case insensitively.
+	 * @param key the configured sort key
+	 * @return the last identifier of the sort key, quotes included
+	 */
+	static String lastIdentifier(String key) {
+		boolean inQuotes = false;
+		int start = 0;
+		for (int i = 0; i < key.length(); i++) {
+			char c = key.charAt(i);
+			if (c == '"') {
+				// an escaped double quote ("") toggles twice
+				inQuotes = !inQuotes;
+			}
+			else if (c == '.' && !inQuotes) {
+				start = i + 1;
+			}
+		}
+		return key.substring(start).trim();
+	}
+
 	private class PagingRowMapper implements RowMapper<T> {
 
 		private final Map<String, Integer> sortKeyColumns = new LinkedHashMap<>();
 
+		private @Nullable Map<String, Object> sortKeyValues;
+
 		@SuppressWarnings("DataFlowIssue")
 		@Override
 		public @Nullable T mapRow(ResultSet rs, int rowNum) throws SQLException {
-			startAfterValues = new LinkedHashMap<>();
+			this.sortKeyValues = new LinkedHashMap<>();
 			for (Map.Entry<String, Order> sortKey : queryProvider.getSortKeys().entrySet()) {
 				String key = sortKey.getKey();
 				Integer column = sortKeyColumns.get(key);
@@ -335,7 +358,7 @@ public class JdbcPagingItemReader<T> extends AbstractPagingItemReader<T> impleme
 					column = findSortKeyColumn(rs, key);
 					sortKeyColumns.put(key, column);
 				}
-				startAfterValues.put(key, rs.getObject(column));
+				this.sortKeyValues.put(key, rs.getObject(column));
 			}
 
 			return rowMapper.mapRow(rs, rowNum);
@@ -347,27 +370,49 @@ public class JdbcPagingItemReader<T> extends AbstractPagingItemReader<T> impleme
 				return rs.findColumn(key);
 			}
 			catch (SQLException original) {
-				int separator = key.lastIndexOf('.');
-				if (separator < 0) {
+				String identifier = lastIdentifier(key);
+				boolean quoted = identifier.length() > 1 && identifier.startsWith("\"") && identifier.endsWith("\"");
+				String label = quoted ? identifier.substring(1, identifier.length() - 1).replace("\"\"", "\"")
+						: identifier;
+				if (label.equals(key.trim())) {
+					// A plain label needs no metadata scan: findColumn already looked
+					// up exactly this label.
 					throw original;
 				}
-				String label = key.substring(separator + 1);
-				ResultSetMetaData metadata = rs.getMetaData();
-				int match = -1;
-				for (int i = 1; i <= metadata.getColumnCount(); i++) {
-					if (label.equalsIgnoreCase(JdbcUtils.lookupColumnName(metadata, i))) {
-						if (match != -1) {
-							// Do not silently choose between duplicate output labels.
-							throw original;
-						}
-						match = i;
-					}
-				}
-				if (match == -1) {
+				// The sort key is a SQL column reference (which may be quoted or
+				// qualified), while findColumn expects a result set column label.
+				// A quoted identifier is case sensitive, so it may only match the
+				// exact label; an unquoted key may match a unique label that differs
+				// in case. The single pass matters: an exact match tried first would
+				// let an unquoted key such as p.id bind to a quoted "id" column while
+				// the unquoted id column is also in the result set.
+				int column = findColumnIndex(rs, label, !quoted);
+				if (column < 0) {
 					throw original;
 				}
-				return match;
+				return column;
 			}
+		}
+
+		/**
+		 * Return the index of the only column whose label matches the given label.
+		 * @return the column index, or -1 if no label or more than one label matches
+		 */
+		private int findColumnIndex(ResultSet rs, String label, boolean ignoreCase) throws SQLException {
+			ResultSetMetaData metadata = rs.getMetaData();
+			int match = -1;
+			for (int i = 1; i <= metadata.getColumnCount(); i++) {
+				String columnLabel = JdbcUtils.lookupColumnName(metadata, i);
+				boolean matches = ignoreCase ? label.equalsIgnoreCase(columnLabel) : label.equals(columnLabel);
+				if (matches) {
+					if (match != -1) {
+						// Do not silently choose between duplicate output labels.
+						return -1;
+					}
+					match = i;
+				}
+			}
+			return match;
 		}
 
 	}

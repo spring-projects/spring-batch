@@ -1,17 +1,6 @@
 /*
- * Copyright 2008-2025 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.infrastructure.item.file;
 
@@ -20,6 +9,8 @@ import java.io.File;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.file.transform.PassThroughLineAggregator;
@@ -29,6 +20,7 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -38,7 +30,7 @@ public class MultiResourceItemWriterFlatFileTests extends AbstractMultiResourceI
 
 	/**
 	 * @author dsyer
-	 *
+	 * @author JungKyun Ryu
 	 */
 	private final class WriterCallback implements TransactionCallback<Void> {
 
@@ -68,6 +60,14 @@ public class MultiResourceItemWriterFlatFileTests extends AbstractMultiResourceI
 	void setUp() throws Exception {
 		super.createFile();
 		delegate = new FlatFileItemWriter<>(new PassThroughLineAggregator<>());
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 0, -1 })
+	void testNonPositiveItemCountLimitPerResource(int limit) {
+		MultiResourceItemWriter<String> writer = new MultiResourceItemWriter<>(delegate);
+
+		assertThrows(IllegalArgumentException.class, () -> writer.setItemCountLimitPerResource(limit));
 	}
 
 	@Test

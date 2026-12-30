@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-2023 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 
 package org.springframework.batch.infrastructure.support.transaction;
@@ -25,6 +14,26 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+/**
+ * A {@link org.springframework.transaction.PlatformTransactionManager} that manages no
+ * transactional resource: it does not commit or roll back anything. It is the default
+ * transaction manager of steps, and is suitable for steps whose components do not need
+ * transactional guarantees from a resource, like reading and writing files.
+ * <p>
+ * Transaction synchronization is active on purpose (the default
+ * {@code SYNCHRONIZATION_ALWAYS} of {@link AbstractPlatformTransactionManager}), as
+ * Spring Batch components rely on it: {@code TaskletStep} and
+ * {@code TransactionAwareBufferedWriter} (used by {@code FlatFileItemWriter} to discard
+ * the lines of a chunk that is rolled back), among others, register transaction
+ * synchronizations. As a consequence, resources that are bound to the synchronization
+ * scope, like a JPA {@code EntityManager}, live for the whole chunk or tasklet: a JPA
+ * read returns the entity cached by that {@code EntityManager}, even if the row was
+ * updated by another transaction in the meantime (this is the case with any transaction
+ * manager, see the "Database Tips and Tricks" appendix of the reference documentation for
+ * ways to avoid stale reads). If a step writes to a transactional resource, use the
+ * transaction manager of that resource instead (for example, a
+ * {@code JdbcTransactionManager} or a {@code JpaTransactionManager}).
+ */
 public class ResourcelessTransactionManager extends AbstractPlatformTransactionManager {
 
 	@Override

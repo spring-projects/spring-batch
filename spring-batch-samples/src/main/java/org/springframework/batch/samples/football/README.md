@@ -103,10 +103,10 @@ dive deeper into the first step: playerLoad:
     ref="playerFileItemReader" />
   <property name="itemWriter">
     <bean
-      class="org.springframework.batch.samples.football.internal.internal.PlayerItemWriter">
+      class="org.springframework.batch.samples.football.internal.PlayerItemWriter">
       <property name="playerDao">
         <bean
-          class="org.springframework.batch.samples.football.internal.internal.JdbcPlayerDao">
+          class="org.springframework.batch.samples.football.internal.JdbcPlayerDao">
           <property name="dataSource"
             ref="dataSource" />
         </bean>
@@ -183,7 +183,7 @@ Batch infrastructure. Because the input is flat-file based, a
     </property>
     <property name="fieldSetMapper">
         <bean
-                class="org.springframework.batch.samples.football.internal.internal.PlayerFieldSetMapper"/>
+                class="org.springframework.batch.samples.football.internal.PlayerFieldSetMapper"/>
     </property>
 </bean>
 ```
@@ -260,7 +260,7 @@ not a file:
     <property name="dataSource" ref="dataSource"/>
     <property name="mapper">
         <bean
-                class="org.springframework.batch.samples.football.internal.internal.PlayerSummaryMapper"/>
+                class="org.springframework.batch.samples.football.internal.PlayerSummaryMapper"/>
     </property>
     <property name="sql">
         <value>

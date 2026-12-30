@@ -1,17 +1,6 @@
 /*
- * Copyright 2025-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.step.item;
 
@@ -65,6 +54,7 @@ import static org.mockito.Mockito.when;
  * @author Andrey Litvitski
  * @author xeounxzxu
  * @author Taeik Lim
+ * @author Gabriel Hall
  */
 public class ChunkOrientedStepTests {
 
@@ -824,6 +814,31 @@ public class ChunkOrientedStepTests {
 		assertEquals(3, stepExecution.getWriteSkipCount());
 		assertEquals(3, stepExecution.getWriteCount());
 		assertEquals(2, stepExecution.getCommitCount());
+	}
+
+	@Test
+	void testStepStopsWhenItsThreadIsInterrupted() throws Exception {
+		// given: the thread running the step is interrupted while writing the first chunk
+		ChunkOrientedStep<String, String> step = new StepBuilder("step", new ResourcelessJobRepository())
+			.<String, String>chunk(3)
+			.reader(new ListItemReader<>(List.of("a", "b", "c", "d", "e", "f")))
+			.writer(items -> Thread.currentThread().interrupt())
+			.build();
+		JobExecution jobExecution = new JobExecution(1L, new JobInstance(1L, "job"), new JobParameters());
+		StepExecution stepExecution = new StepExecution(1L, "step", jobExecution);
+
+		// when
+		try {
+			step.execute(stepExecution);
+		}
+		finally {
+			Thread.interrupted();
+		}
+
+		// then: the step stops at the chunk boundary, so it can be restarted
+		assertEquals(BatchStatus.STOPPED, stepExecution.getStatus());
+		assertEquals(ExitStatus.STOPPED.getExitCode(), stepExecution.getExitStatus().getExitCode());
+		assertEquals(3, stepExecution.getWriteCount());
 	}
 
 	/**

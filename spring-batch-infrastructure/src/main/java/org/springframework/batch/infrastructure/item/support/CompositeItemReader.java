@@ -1,17 +1,6 @@
 /*
- * Copyright 2024-present the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.infrastructure.item.support;
 
@@ -32,6 +21,7 @@ import org.springframework.batch.infrastructure.item.ItemStreamReader;
  * @author Mahmoud Ben Hassine
  * @author Elimelec Burghelea
  * @author Yanming Zhou
+ * @author SangHoon Han
  * @param <T> type of objects to read
  * @since 5.2
  */
@@ -77,10 +67,17 @@ public class CompositeItemReader<T> implements ItemStreamReader<T> {
 		return item;
 	}
 
+	/**
+	 * Update the delegates up to and including the current one, so that the state of a
+	 * delegate which was exhausted during the current chunk is saved as well.
+	 */
 	@Override
 	public void update(ExecutionContext executionContext) throws ItemStreamException {
-		if (this.currentDelegate != null) {
-			this.currentDelegate.update(executionContext);
+		for (ItemStreamReader<? extends T> delegate : this.delegates) {
+			delegate.update(executionContext);
+			if (delegate == this.currentDelegate) {
+				break;
+			}
 		}
 	}
 

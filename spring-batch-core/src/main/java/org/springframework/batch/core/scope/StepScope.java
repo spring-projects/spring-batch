@@ -1,17 +1,6 @@
 /*
- * Copyright 2006-2025 the original author or authors.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright and licensing information for this source code can be found in
+ * the NOTICE and LICENSE files distributed with this project.
  */
 package org.springframework.batch.core.scope;
 
@@ -62,6 +51,7 @@ import org.springframework.beans.factory.config.Scope;
  * @author Dave Syer
  * @author Michael Minella
  * @author Mahmoud Ben Hassine
+ * @author Taeik Lim
  * @since 2.0
  */
 public class StepScope extends BatchScopeSupport {
@@ -84,9 +74,8 @@ public class StepScope extends BatchScopeSupport {
 	/**
 	 * This will be used to resolve expressions in step-scoped beans.
 	 */
-	@Nullable
 	@Override
-	public Object resolveContextualObject(String key) {
+	public @Nullable Object resolveContextualObject(String key) {
 		StepContext context = getContext();
 		// TODO: support for attributes as well maybe (setters not exposed yet
 		// so not urgent).
@@ -146,9 +135,8 @@ public class StepScope extends BatchScopeSupport {
 	/**
 	 * @see Scope#remove(String)
 	 */
-	@Nullable
 	@Override
-	public Object remove(String name) {
+	public @Nullable Object remove(String name) {
 		StepContext context = getContext();
 		if (logger.isDebugEnabled()) {
 			logger.debug(String.format("Removing from scope=%s, name=%s", this.getName(), name));
