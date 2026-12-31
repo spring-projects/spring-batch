@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.job.parameters.JobParameters;
@@ -87,6 +88,22 @@ public class JdbcJobExecutionDaoTests {
 		Assertions.assertEquals(jobInstance, jobExecution.getJobInstance());
 		int batchJobExecutionsCount = JdbcTestUtils.countRowsInTable(jdbcTemplate, "BATCH_JOB_EXECUTION");
 		Assertions.assertEquals(1, batchJobExecutionsCount);
+	}
+
+	@Test
+	void testNulInExitDescription() {
+		jdbcJobExecutionDao.setExitMessageLength(7);
+		JobParameters parameters = new JobParameters();
+		JobInstance instance = jdbcJobInstanceDao.createJobInstance("job", parameters);
+		JobExecution execution = jdbcJobExecutionDao.createJobExecution(instance, parameters);
+		String description = "a\0b\0cde-more";
+		execution.setExitStatus(new ExitStatus("FAILED", description));
+
+		jdbcJobExecutionDao.updateJobExecution(execution);
+
+		JobExecution stored = jdbcJobExecutionDao.getJobExecution(execution.getId());
+		Assertions.assertEquals("a\uFFFDb\uFFFDcde", stored.getExitStatus().getExitDescription());
+		Assertions.assertEquals(description, execution.getExitStatus().getExitDescription());
 	}
 
 	@Test

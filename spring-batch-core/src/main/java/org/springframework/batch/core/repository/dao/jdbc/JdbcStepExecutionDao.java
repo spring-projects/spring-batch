@@ -12,9 +12,6 @@ import java.util.*;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
-
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
@@ -55,8 +52,6 @@ import org.springframework.util.Assert;
  * @see StepExecutionDao
  */
 public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implements StepExecutionDao, InitializingBean {
-
-	private static final Log logger = LogFactory.getLog(JdbcStepExecutionDao.class);
 
 	private static final String SAVE_STEP_EXECUTION = """
 			INSERT INTO %PREFIX%STEP_EXECUTION(STEP_EXECUTION_ID, VERSION, STEP_NAME, JOB_EXECUTION_ID, START_TIME, END_TIME, STATUS, COMMIT_COUNT, READ_COUNT, FILTER_COUNT, WRITE_COUNT, EXIT_CODE, EXIT_MESSAGE, READ_SKIP_COUNT, WRITE_SKIP_COUNT, PROCESS_SKIP_COUNT, ROLLBACK_COUNT, LAST_UPDATED, CREATE_TIME)
@@ -189,8 +184,7 @@ public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implement
 			.param("filterCount", stepExecution.getFilterCount(), Types.BIGINT)
 			.param("writeCount", stepExecution.getWriteCount(), Types.BIGINT)
 			.param("exitCode", stepExecution.getExitStatus().getExitCode(), Types.VARCHAR)
-			.param("exitMessage", truncateExitDescription(stepExecution.getExitStatus().getExitDescription()),
-					Types.VARCHAR)
+			.param("exitMessage", getExitMessage(stepExecution.getExitStatus(), this.exitMessageLength), Types.VARCHAR)
 			.param("readSkipCount", stepExecution.getReadSkipCount(), Types.BIGINT)
 			.param("writeSkipCount", stepExecution.getWriteSkipCount(), Types.BIGINT)
 			.param("processSkipCount", stepExecution.getProcessSkipCount(), Types.BIGINT)
@@ -226,7 +220,7 @@ public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implement
 		// Do not check for existence of step execution considering
 		// it is saved at every commit point.
 
-		String exitDescription = truncateExitDescription(stepExecution.getExitStatus().getExitDescription());
+		String exitDescription = getExitMessage(stepExecution.getExitStatus(), this.exitMessageLength);
 
 		// Attempt to prevent concurrent modification errors by blocking here if
 		// someone is already trying to do it.
@@ -263,25 +257,6 @@ public class JdbcStepExecutionDao extends AbstractJdbcBatchMetadataDao implement
 		}
 		finally {
 			this.lock.unlock();
-		}
-	}
-
-	/**
-	 * Truncate the exit description if the length exceeds
-	 * {@link #DEFAULT_EXIT_MESSAGE_LENGTH}.
-	 * @param description the string to truncate
-	 * @return truncated description
-	 */
-	private String truncateExitDescription(String description) {
-		if (description != null && description.length() > exitMessageLength) {
-			if (logger.isDebugEnabled()) {
-				logger.debug(
-						"Truncating long message before update of StepExecution, original message is: " + description);
-			}
-			return description.substring(0, exitMessageLength);
-		}
-		else {
-			return description;
 		}
 	}
 
