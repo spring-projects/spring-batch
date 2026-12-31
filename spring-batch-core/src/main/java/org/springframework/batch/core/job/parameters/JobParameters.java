@@ -332,7 +332,7 @@ public record JobParameters(Set<JobParameter<?>> parameters) implements Serializ
 
 	@Override
 	public Iterator<JobParameter<?>> iterator() {
-		return parameters.iterator();
+		return parameters().iterator();
 	}
 
 	@Override

@@ -8,10 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -143,6 +145,15 @@ class JobParametersTests {
 	void testSerialization() {
 		JobParameters params = getNewParameters();
 		assertEquals(params, SerializationUtils.clone(params));
+	}
+
+	@Test
+	void testIteratorDoesNotAllowRemoval() {
+		Iterator<JobParameter<?>> iterator = parameters.iterator();
+		JobParameter<?> parameter = iterator.next();
+
+		assertThrows(UnsupportedOperationException.class, iterator::remove);
+		assertTrue(parameters.parameters().contains(parameter));
 	}
 
 	@Test
