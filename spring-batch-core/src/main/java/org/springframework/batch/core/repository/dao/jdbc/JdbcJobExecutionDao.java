@@ -19,9 +19,6 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
-
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
@@ -59,8 +56,6 @@ import org.springframework.util.ClassUtils;
  * @author Taeik Lim
  */
 public class JdbcJobExecutionDao extends AbstractJdbcBatchMetadataDao implements JobExecutionDao, InitializingBean {
-
-	private static final Log logger = LogFactory.getLog(JdbcJobExecutionDao.class);
 
 	private static final String SAVE_JOB_EXECUTION = """
 			INSERT INTO %PREFIX%JOB_EXECUTION(JOB_EXECUTION_ID, JOB_INSTANCE_ID, START_TIME, END_TIME, STATUS, EXIT_CODE, EXIT_MESSAGE, VERSION, CREATE_TIME, LAST_UPDATED)
@@ -192,9 +187,6 @@ public class JdbcJobExecutionDao extends AbstractJdbcBatchMetadataDao implements
 		Timestamp createTime = Timestamp.valueOf(jobExecution.getCreateTime());
 		Timestamp lastUpdated = jobExecution.getLastUpdated() == null ? null
 				: Timestamp.valueOf(jobExecution.getLastUpdated());
-		Object[] parameters = new Object[] { jobExecution.getId(), jobInstance.getId(), startTime, endTime,
-				jobExecution.getStatus().toString(), jobExecution.getExitStatus().getExitCode(),
-				jobExecution.getExitStatus().getExitDescription(), jobExecution.getVersion(), createTime, lastUpdated };
 		getJdbcClient().sql(getQuery(SAVE_JOB_EXECUTION))
 			.param("jobExecutionId", jobExecution.getId(), Types.BIGINT)
 			.param("jobInstanceId", jobExecution.getJobInstance().getId(), Types.BIGINT)
@@ -202,7 +194,7 @@ public class JdbcJobExecutionDao extends AbstractJdbcBatchMetadataDao implements
 			.param("endTime", endTime, Types.TIMESTAMP)
 			.param("status", jobExecution.getStatus().toString(), Types.VARCHAR)
 			.param("exitCode", jobExecution.getExitStatus().getExitCode(), Types.VARCHAR)
-			.param("exitMessage", jobExecution.getExitStatus().getExitDescription(), Types.VARCHAR)
+			.param("exitMessage", getExitMessage(jobExecution.getExitStatus(), this.exitMessageLength), Types.VARCHAR)
 			.param("version", jobExecution.getVersion(), Types.INTEGER)
 			.param("createTime", createTime, Types.TIMESTAMP)
 			.param("lastUpdated", lastUpdated, Types.TIMESTAMP)
@@ -258,13 +250,7 @@ public class JdbcJobExecutionDao extends AbstractJdbcBatchMetadataDao implements
 		this.lock.lock();
 		try {
 
-			String exitDescription = jobExecution.getExitStatus().getExitDescription();
-			if (exitDescription != null && exitDescription.length() > exitMessageLength) {
-				exitDescription = exitDescription.substring(0, exitMessageLength);
-				if (logger.isDebugEnabled()) {
-					logger.debug("Truncating long message before update of JobExecution: " + jobExecution);
-				}
-			}
+			String exitDescription = getExitMessage(jobExecution.getExitStatus(), this.exitMessageLength);
 			Timestamp startTime = jobExecution.getStartTime() == null ? null
 					: Timestamp.valueOf(jobExecution.getStartTime());
 			Timestamp endTime = jobExecution.getEndTime() == null ? null : Timestamp.valueOf(jobExecution.getEndTime());

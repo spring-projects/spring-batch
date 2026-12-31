@@ -7,8 +7,11 @@ package org.springframework.batch.core.repository.dao;
 
 import java.sql.Types;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.jspecify.annotations.Nullable;
 
+import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.converter.ConversionServiceFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.core.convert.support.ConfigurableConversionService;
@@ -51,6 +54,8 @@ public abstract class AbstractJdbcBatchMetadataDao implements InitializingBean {
 
 	public static final int DEFAULT_SHORT_CONTEXT_LENGTH = 2500;
 
+	private static final Log logger = LogFactory.getLog(AbstractJdbcBatchMetadataDao.class);
+
 	private String tablePrefix = DEFAULT_TABLE_PREFIX;
 
 	private int clobTypeToUse = Types.CLOB;
@@ -73,6 +78,26 @@ public abstract class AbstractJdbcBatchMetadataDao implements InitializingBean {
 
 	protected String getQuery(String base) {
 		return StringUtils.replace(base, "%PREFIX%", tablePrefix);
+	}
+
+	/**
+	 * Prepare the exit description for the EXIT_MESSAGE column without changing the
+	 * original exit status.
+	 * @param exitStatus the exit status to persist
+	 * @param maxLength the configured length of the exit message column
+	 * @return the exit message to store
+	 * @since 6.1.2
+	 */
+	protected String getExitMessage(ExitStatus exitStatus, int maxLength) {
+		String description = exitStatus.getExitDescription();
+		if (description.length() > maxLength) {
+			if (logger.isDebugEnabled()) {
+				logger.debug("Truncating exit description to " + maxLength + " characters");
+			}
+			description = description.substring(0, maxLength);
+		}
+		// PostgreSQL rejects NUL in text columns, preventing the entire status update.
+		return description.replace('\0', '\uFFFD');
 	}
 
 	protected String getTablePrefix() {
