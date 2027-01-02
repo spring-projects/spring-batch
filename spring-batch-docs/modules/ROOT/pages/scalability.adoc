@@ -550,9 +550,11 @@ counter. There is a `SimplePartitioner` in the framework that uses this conventi
 
 You can use an optional interface called `PartitionNameProvider` to provide the partition
 names separately from the partitions themselves. If a `Partitioner` implements this
-interface, only the names are queried on a restart. If partitioning is expensive,
-this can be a useful optimization. The names provided by the `PartitionNameProvider` must
-match those provided by the `Partitioner`.
+interface and previous executions created the step executions of all partitions, only the
+names are queried on a restart. If none was created (for example, because `partition`
+failed), `partition` is called again. If some were created but one of the names has none,
+the step fails. If partitioning is expensive, this can be a useful optimization. The names
+provided by the `PartitionNameProvider` must match those provided by the `Partitioner`.
 
 [[bindingInputDataToSteps]]
 === Binding Input Data to Steps

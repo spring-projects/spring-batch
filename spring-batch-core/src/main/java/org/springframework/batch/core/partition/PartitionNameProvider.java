@@ -17,10 +17,13 @@ import java.util.Collection;
  * </p>
  * <p>
  * If a partitioner does implement this interface, however, on a restart the
- * {@link Partitioner#partition(int)} method will not be called again, instead the
- * partitions will be re-used from the last execution, and matched by name with the
- * results of {@link PartitionNameProvider#getPartitionNames(int)}. This can be a useful
- * performance optimisation if the partitioning process is expensive.
+ * {@link Partitioner#partition(int)} method is not called again if previous executions
+ * created the step executions of all partitions. Instead, the partitions are re-used and
+ * matched by name with the results of
+ * {@link PartitionNameProvider#getPartitionNames(int)}. If no partition step execution
+ * was created, {@link Partitioner#partition(int)} is called again. If some were created
+ * but one of the names has none, the step fails. This can be a useful performance
+ * optimisation if the partitioning process is expensive.
  * </p>
  *
  * @author Dave Syer
