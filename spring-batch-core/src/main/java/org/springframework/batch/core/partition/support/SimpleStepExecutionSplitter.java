@@ -5,11 +5,14 @@
 
 package org.springframework.batch.core.partition.support;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
@@ -144,41 +147,63 @@ public class SimpleStepExecutionSplitter implements StepExecutionSplitter {
 
 	}
 
-	private Map<String, ExecutionContext> getContexts(StepExecution stepExecution, int gridSize) {
+	private Map<String, ExecutionContext> getContexts(StepExecution stepExecution, int gridSize)
+			throws JobExecutionException {
 
 		ExecutionContext context = stepExecution.getExecutionContext();
 		String key = SimpleStepExecutionSplitter.class.getSimpleName() + ".GRID_SIZE";
 
 		// If this is a restart we must retain the same grid size, ignoring the
 		// one passed in...
+		boolean restart = context.containsKey(key);
 		int splitSize = (int) context.getLong(key, gridSize);
 		context.putLong(key, splitSize);
-
-		Map<String, ExecutionContext> result;
 		if (context.isDirty()) {
-			// The context changed so we didn't already know the partitions
 			jobRepository.updateExecutionContext(stepExecution);
-			result = partitioner.partition(splitSize);
-		}
-		else {
-			if (partitioner instanceof PartitionNameProvider partitionNameProvider) {
-				result = new HashMap<>();
-				Collection<String> names = partitionNameProvider.getPartitionNames(splitSize);
-				for (String name : names) {
-					/*
-					 * We need to return the same keys as the original (failed) execution,
-					 * but the execution contexts will be discarded so they can be empty.
-					 */
-					result.put(name, new ExecutionContext());
-				}
-			}
-			else {
-				// If no names are provided, grab the partition again.
-				result = partitioner.partition(splitSize);
-			}
 		}
 
+		if (restart && partitioner instanceof PartitionNameProvider partitionNameProvider) {
+			return getRestartContexts(stepExecution, partitionNameProvider, splitSize);
+		}
+		return partitioner.partition(splitSize);
+	}
+
+	private Map<String, ExecutionContext> getRestartContexts(StepExecution stepExecution,
+			PartitionNameProvider partitionNameProvider, int splitSize) throws JobExecutionException {
+
+		Set<String> recordedStepNames = getRecordedPartitionStepNames(stepExecution);
+		if (recordedStepNames.isEmpty()) {
+			return partitioner.partition(splitSize);
+		}
+
+		Map<String, ExecutionContext> result = new HashMap<>();
+		List<String> unrecordedStepNames = new ArrayList<>();
+		for (String name : partitionNameProvider.getPartitionNames(splitSize)) {
+			String partitionStepName = this.stepName + STEP_NAME_SEPARATOR + name;
+			if (!recordedStepNames.contains(partitionStepName)) {
+				unrecordedStepNames.add(partitionStepName);
+			}
+			/*
+			 * We need to return the same keys as the original (failed) execution, but the
+			 * execution contexts will be discarded so they can be empty.
+			 */
+			result.put(name, new ExecutionContext());
+		}
+		if (!unrecordedStepNames.isEmpty()) {
+			throw new JobExecutionException("Cannot restart partitioned step " + this.stepName
+					+ ": no previous step execution found for partitions " + unrecordedStepNames);
+		}
 		return result;
+	}
+
+	private Set<String> getRecordedPartitionStepNames(StepExecution stepExecution) {
+		String partitionStepNamePrefix = this.stepName + STEP_NAME_SEPARATOR;
+		return jobRepository.getJobExecutions(stepExecution.getJobExecution().getJobInstance())
+			.stream()
+			.flatMap(jobExecution -> jobExecution.getStepExecutions().stream())
+			.map(StepExecution::getStepName)
+			.filter(name -> name.startsWith(partitionStepNamePrefix))
+			.collect(Collectors.toSet());
 	}
 
 	private boolean shouldStart(boolean allowStartIfComplete, StepExecution stepExecution,

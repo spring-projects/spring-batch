@@ -9,12 +9,15 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import org.springframework.batch.core.BatchConstants;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobExecutionException;
@@ -32,8 +35,15 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
 import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 class SimpleStepExecutionSplitterTests {
 
@@ -300,6 +310,234 @@ class SimpleStepExecutionSplitterTests {
 		// Only FAILED partition should restart, COMPLETED should be skipped
 		Set<StepExecution> restartSplit = provider.split(restartStepExecution, 2);
 		assertEquals(1, restartSplit.size());
+	}
+
+	@Test
+	void testRestartAfterFailedFirstPartitioningPartitionsAgain() throws Exception {
+		NamedPartitioner partitioner = new NamedPartitioner("foo", "bar");
+		partitioner.failure = new IllegalStateException("partitioning failed");
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(jobRepository, step.getName(),
+				partitioner);
+		assertThrows(IllegalStateException.class, () -> splitter.split(stepExecution, 2));
+		stepExecution = update(Set.of(), stepExecution, BatchStatus.FAILED, false);
+		partitioner.failure = null;
+
+		Set<StepExecution> execs = splitter.split(stepExecution, 2);
+
+		assertEquals(2, execs.size());
+		for (StepExecution execution : execs) {
+			StepExecution persisted = jobRepository.getStepExecution(execution.getId());
+			assertNotNull(persisted);
+			assertTrue(persisted.getExecutionContext().containsKey("data"));
+		}
+	}
+
+	@Test
+	void testRestartAfterFailedFirstPartitioningDoesNotAskForUnknownNames() throws Exception {
+		class StoredNamePartitioner implements Partitioner, PartitionNameProvider {
+
+			private boolean failing = true;
+
+			private String storedName;
+
+			@Override
+			public Map<String, ExecutionContext> partition(int gridSize) {
+				if (failing) {
+					throw new IllegalStateException("partitioning failed");
+				}
+				storedName = "foo";
+				return Map.of(storedName, new ExecutionContext(Map.of("data", storedName)));
+			}
+
+			@Override
+			public Collection<String> getPartitionNames(int gridSize) {
+				if (storedName == null) {
+					throw new IllegalStateException("no stored partition name");
+				}
+				return List.of(storedName);
+			}
+
+		}
+		StoredNamePartitioner partitioner = new StoredNamePartitioner();
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(jobRepository, step.getName(),
+				partitioner);
+		assertThrows(IllegalStateException.class, () -> splitter.split(stepExecution, 2));
+		stepExecution = update(Set.of(), stepExecution, BatchStatus.FAILED, false);
+		partitioner.failing = false;
+
+		Set<StepExecution> execs = splitter.split(stepExecution, 2);
+
+		assertEquals(1, execs.size());
+		assertEquals("foo", execs.iterator().next().getExecutionContext().get("data"));
+	}
+
+	@Test
+	void testRestartWithIncompletePartitionRecordsFails() throws Exception {
+		NamedPartitioner partitioner = new NamedPartitioner("foo", "bar");
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(jobRepository, step.getName(),
+				partitioner);
+		Set<StepExecution> split = splitter.split(stepExecution, 2);
+		StepExecution lost = split.stream()
+			.filter(execution -> execution.getStepName().equals("step:bar"))
+			.findFirst()
+			.orElseThrow();
+		split.remove(lost);
+		jobRepository.deleteStepExecution(lost);
+		stepExecution = update(split, stepExecution, BatchStatus.FAILED, false);
+
+		JobExecutionException exception = assertThrows(JobExecutionException.class,
+				() -> splitter.split(stepExecution, 2));
+
+		assertTrue(exception.getMessage().contains("step:bar"), "Wrong message: " + exception.getMessage());
+		assertFalse(exception.getMessage().contains("step:foo"), "Wrong message: " + exception.getMessage());
+		assertEquals(0,
+				jobRepository.countStepExecutions(stepExecution.getJobExecution().getJobInstance(), "step:bar"));
+		assertEquals(1,
+				jobRepository.countStepExecutions(stepExecution.getJobExecution().getJobInstance(), "step:foo"));
+		assertEquals(1, partitioner.partitionCalls);
+	}
+
+	@Test
+	void testRestartWithAllPartitionRecordsDoesNotPartitionAgain() throws Exception {
+		NamedPartitioner partitioner = new NamedPartitioner("foo", "bar");
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(jobRepository, step.getName(),
+				partitioner);
+		Set<StepExecution> split = splitter.split(stepExecution, 2);
+		stepExecution = update(split, stepExecution, BatchStatus.FAILED, false);
+
+		Set<StepExecution> execs = splitter.split(stepExecution, 2);
+
+		assertEquals(2, execs.size());
+		assertEquals(1, partitioner.partitionCalls);
+		for (StepExecution execution : execs) {
+			assertTrue(execution.getExecutionContext().containsKey("data"));
+		}
+	}
+
+	@Test
+	void testRestartFindsPartitionRecordsOfAllPreviousExecutions() throws Exception {
+		NamedPartitioner partitioner = new NamedPartitioner("foo", "bar");
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(jobRepository, step.getName(),
+				partitioner);
+		StepExecution secondManagerExecution = updateMixedStatus(splitter.split(stepExecution, 2), stepExecution);
+		Set<StepExecution> split = splitter.split(secondManagerExecution, 2);
+		stepExecution = update(split, secondManagerExecution, BatchStatus.FAILED, false);
+
+		Set<StepExecution> execs = splitter.split(stepExecution, 2);
+
+		assertEquals(1, execs.size());
+		assertEquals(1, partitioner.partitionCalls);
+	}
+
+	@Test
+	void testRestartWithChangedContextAndIncompletePartitionRecordsFails() throws Exception {
+		NamedPartitioner partitioner = new NamedPartitioner("foo", "bar");
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(jobRepository, step.getName(),
+				partitioner);
+		Set<StepExecution> split = splitter.split(stepExecution, 2);
+		StepExecution lost = split.stream()
+			.filter(execution -> execution.getStepName().equals("step:bar"))
+			.findFirst()
+			.orElseThrow();
+		split.remove(lost);
+		jobRepository.deleteStepExecution(lost);
+		stepExecution = update(split, stepExecution, BatchStatus.FAILED, false);
+		stepExecution.getExecutionContext().putString(BatchConstants.BATCH_VERSION, "changed");
+
+		JobExecutionException exception = assertThrows(JobExecutionException.class,
+				() -> splitter.split(stepExecution, 2));
+
+		assertTrue(exception.getMessage().contains("step:bar"), "Wrong message: " + exception.getMessage());
+		assertEquals(1, partitioner.partitionCalls);
+	}
+
+	@Test
+	void testRestartWithChangedContextAndAllPartitionRecordsDoesNotPartitionAgain() throws Exception {
+		NamedPartitioner partitioner = new NamedPartitioner("foo", "bar");
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(jobRepository, step.getName(),
+				partitioner);
+		Set<StepExecution> split = splitter.split(stepExecution, 2);
+		stepExecution = update(split, stepExecution, BatchStatus.FAILED, false);
+		stepExecution.getExecutionContext().putString(BatchConstants.BATCH_VERSION, "changed");
+
+		Set<StepExecution> execs = splitter.split(stepExecution, 2);
+
+		assertEquals(2, execs.size());
+		assertEquals(1, partitioner.partitionCalls);
+		assertEquals("changed",
+				jobRepository.getStepExecution(stepExecution.getId())
+					.getExecutionContext()
+					.getString(BatchConstants.BATCH_VERSION));
+	}
+
+	@Test
+	void testRestartWithChangedContextAndNoPartitionRecordsPartitionsAgain() throws Exception {
+		NamedPartitioner partitioner = new NamedPartitioner("foo", "bar");
+		partitioner.failure = new IllegalStateException("partitioning failed");
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(jobRepository, step.getName(),
+				partitioner);
+		assertThrows(IllegalStateException.class, () -> splitter.split(stepExecution, 2));
+		stepExecution = update(Set.of(), stepExecution, BatchStatus.FAILED, false);
+		stepExecution.getExecutionContext().putString(BatchConstants.BATCH_VERSION, "changed");
+		partitioner.failure = null;
+
+		Set<StepExecution> execs = splitter.split(stepExecution, 2);
+
+		assertEquals(2, execs.size());
+		assertEquals(2, partitioner.partitionCalls);
+	}
+
+	@Test
+	void testFirstPartitioningDoesNotReadJobExecutions() throws Exception {
+		JobRepository repository = mock(JobRepository.class, delegatesTo(jobRepository));
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(repository, step.getName(),
+				new NamedPartitioner("foo", "bar"));
+
+		splitter.split(stepExecution, 2);
+
+		verify(repository, never()).getJobExecutions(any());
+	}
+
+	@Test
+	void testRestartWithoutPartitionNameProviderDoesNotReadJobExecutions() throws Exception {
+		JobRepository repository = mock(JobRepository.class, delegatesTo(jobRepository));
+		SimpleStepExecutionSplitter splitter = new SimpleStepExecutionSplitter(repository, step.getName(),
+				new SimplePartitioner());
+		Set<StepExecution> split = splitter.split(stepExecution, 2);
+		stepExecution = update(split, stepExecution, BatchStatus.FAILED, false);
+
+		splitter.split(stepExecution, 2);
+
+		verify(repository, never()).getJobExecutions(any());
+	}
+
+	private static class NamedPartitioner implements Partitioner, PartitionNameProvider {
+
+		private final List<String> names;
+
+		private RuntimeException failure;
+
+		private int partitionCalls;
+
+		NamedPartitioner(String... names) {
+			this.names = List.of(names);
+		}
+
+		@Override
+		public Map<String, ExecutionContext> partition(int gridSize) {
+			partitionCalls++;
+			if (failure != null) {
+				throw failure;
+			}
+			return names.stream()
+				.collect(Collectors.toMap(name -> name, name -> new ExecutionContext(Map.of("data", name))));
+		}
+
+		@Override
+		public Collection<String> getPartitionNames(int gridSize) {
+			return names;
+		}
+
 	}
 
 	private StepExecution updateMixedStatus(Set<StepExecution> split, StepExecution stepExecution) throws Exception {
