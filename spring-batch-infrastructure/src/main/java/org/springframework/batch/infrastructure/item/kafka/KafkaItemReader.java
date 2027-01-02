@@ -68,6 +68,8 @@ public class KafkaItemReader<K, V> extends AbstractItemStreamItemReader<V> {
 
 	private static final String TOPIC_PARTITION_OFFSETS = "topic.partition.offsets";
 
+	private static final String TOPIC_PARTITION_NEXT_OFFSETS = "topic.partition.next.offsets";
+
 	private static final long DEFAULT_POLL_TIMEOUT = 30L;
 
 	private final String topicName;
@@ -75,6 +77,8 @@ public class KafkaItemReader<K, V> extends AbstractItemStreamItemReader<V> {
 	private final List<TopicPartition> topicPartitions;
 
 	private @Nullable Map<TopicPartition, Long> partitionOffsets;
+
+	private @Nullable Map<TopicPartition, Long> configuredPartitionOffsets;
 
 	private @Nullable KafkaConsumer<K, V> kafkaConsumer;
 
@@ -183,6 +187,7 @@ public class KafkaItemReader<K, V> extends AbstractItemStreamItemReader<V> {
 	 */
 	public void setPartitionOffsets(Map<TopicPartition, Long> partitionOffsets) {
 		this.partitionOffsets = partitionOffsets;
+		this.configuredPartitionOffsets = null;
 	}
 
 	@SuppressWarnings({ "unchecked", "DataFlowIssue" })
@@ -197,11 +202,22 @@ public class KafkaItemReader<K, V> extends AbstractItemStreamItemReader<V> {
 				this.partitionOffsets.put(topicPartition, 0L);
 			}
 		}
-		if (this.saveState && executionContext.containsKey(TOPIC_PARTITION_OFFSETS)) {
-			Map<String, Long> offsets = (Map<String, Long>) executionContext.get(TOPIC_PARTITION_OFFSETS);
+		if (this.configuredPartitionOffsets == null) {
+			this.configuredPartitionOffsets = new HashMap<>(this.partitionOffsets);
+		}
+		if (this.saveState && executionContext.containsKey(TOPIC_PARTITION_NEXT_OFFSETS)) {
+			Map<String, Long> offsets = (Map<String, Long>) executionContext.get(TOPIC_PARTITION_NEXT_OFFSETS);
 			for (Map.Entry<String, Long> entry : offsets.entrySet()) {
 				this.partitionOffsets.put(new TopicPartition(this.topicName, Integer.parseInt(entry.getKey())),
-						entry.getValue() == 0 ? 0 : entry.getValue() + 1);
+						entry.getValue());
+			}
+		}
+		else if (this.saveState && executionContext.containsKey(TOPIC_PARTITION_OFFSETS)) {
+			Map<String, Long> offsets = (Map<String, Long>) executionContext.get(TOPIC_PARTITION_OFFSETS);
+			for (Map.Entry<String, Long> entry : offsets.entrySet()) {
+				TopicPartition topicPartition = new TopicPartition(this.topicName, Integer.parseInt(entry.getKey()));
+				boolean isStartOffset = entry.getValue().equals(this.configuredPartitionOffsets.get(topicPartition));
+				this.partitionOffsets.put(topicPartition, isStartOffset ? entry.getValue() : entry.getValue() + 1);
 			}
 		}
 		this.kafkaConsumer.assign(this.topicPartitions);
@@ -233,10 +249,15 @@ public class KafkaItemReader<K, V> extends AbstractItemStreamItemReader<V> {
 	public void update(ExecutionContext executionContext) {
 		if (this.saveState) {
 			Map<String, Long> offsets = new HashMap<>();
+			Map<String, Long> nextOffsets = new HashMap<>();
 			for (Map.Entry<TopicPartition, Long> entry : this.partitionOffsets.entrySet()) {
-				offsets.put(String.valueOf(entry.getKey().partition()), entry.getValue());
+				String partition = String.valueOf(entry.getKey().partition());
+				OffsetAndMetadata offsetToCommit = this.offsetsToCommit.get(entry.getKey());
+				offsets.put(partition, entry.getValue());
+				nextOffsets.put(partition, offsetToCommit != null ? offsetToCommit.offset() : entry.getValue());
 			}
 			executionContext.put(TOPIC_PARTITION_OFFSETS, offsets);
+			executionContext.put(TOPIC_PARTITION_NEXT_OFFSETS, nextOffsets);
 		}
 		if (this.polledSinceOpen && this.consumerRecords != null && !this.consumerRecords.hasNext()) {
 			this.kafkaConsumer.commitSync();

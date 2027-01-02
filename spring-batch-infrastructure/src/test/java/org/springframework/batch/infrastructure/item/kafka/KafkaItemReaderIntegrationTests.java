@@ -21,6 +21,7 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,7 +81,12 @@ class KafkaItemReaderIntegrationTests {
 					new NewTopic("topic11", 2, (short) 1), new NewTopic("topic12", 1, (short) 1),
 					new NewTopic("topic13", 1, (short) 1), new NewTopic("topic14", 1, (short) 1),
 					new NewTopic("topic15", 1, (short) 1), new NewTopic("topic16", 1, (short) 1),
-					new NewTopic("topic17", 1, (short) 1)));
+					new NewTopic("topic17", 1, (short) 1), new NewTopic("topic18", 2, (short) 1),
+					new NewTopic("topic19", 1, (short) 1), new NewTopic("topic20", 1, (short) 1),
+					new NewTopic("topic21", 1, (short) 1), new NewTopic("topic22", 1, (short) 1),
+					new NewTopic("topic23", 1, (short) 1), new NewTopic("topic24", 1, (short) 1),
+					new NewTopic("topic25", 1, (short) 1), new NewTopic("topic26", 1, (short) 1),
+					new NewTopic("topic27", 1, (short) 1)));
 		}
 	}
 
@@ -535,6 +541,195 @@ class KafkaItemReaderIntegrationTests {
 		assertNull(item);
 
 		this.reader.close();
+	}
+
+	@Test
+	void testRestartDoesNotSkipRecordOfUnreadPartitionWithCustomStartOffset() throws Exception {
+		for (int partition = 0; partition < 2; partition++) {
+			for (int i = 0; i < 4; i++) {
+				this.template.send("topic18", partition, null, partition + "-" + i).get();
+			}
+		}
+		Map<TopicPartition, Long> startOffsets = Map.of(new TopicPartition("topic18", 0), 2L,
+				new TopicPartition("topic18", 1), 2L);
+		ExecutionContext executionContext = new ExecutionContext();
+		this.reader = reader("topic18", startOffsets, 0, 1);
+		this.reader.open(executionContext);
+		List<String> items = new ArrayList<>();
+		items.add(this.reader.read());
+		this.reader.update(executionContext);
+		this.reader.close();
+
+		this.reader = reader("topic18", startOffsets, 0, 1);
+		this.reader.open(executionContext);
+		items.addAll(readAll());
+		this.reader.close();
+
+		assertThat(items, containsInAnyOrder("0-2", "0-3", "1-2", "1-3"));
+	}
+
+	@Test
+	void testReopenWithoutReadKeepsCustomStartOffset() throws Exception {
+		sendValues("topic19", 6);
+		Map<TopicPartition, Long> startOffsets = Map.of(new TopicPartition("topic19", 0), 2L);
+		ExecutionContext executionContext = new ExecutionContext();
+		for (int execution = 0; execution < 3; execution++) {
+			this.reader = reader("topic19", startOffsets, 0);
+			this.reader.open(executionContext);
+			this.reader.update(executionContext);
+			this.reader.close();
+		}
+
+		this.reader = reader("topic19", startOffsets, 0);
+		this.reader.open(executionContext);
+		assertEquals(List.of("val2", "val3", "val4", "val5"), readAll());
+		this.reader.close();
+	}
+
+	@Test
+	void testRestartAfterReadingOnlyOffsetZero() throws Exception {
+		sendValues("topic20", 3);
+		ExecutionContext executionContext = new ExecutionContext();
+		this.reader = reader("topic20", null, 0);
+		this.reader.open(executionContext);
+		assertThat(this.reader.read(), is("val0"));
+		this.reader.update(executionContext);
+		this.reader.close();
+		assertEquals(Map.of("0", 0L), executionContext.get("topic.partition.offsets"));
+
+		this.reader = reader("topic20", null, 0);
+		this.reader.open(executionContext);
+		assertEquals(List.of("val1", "val2"), readAll());
+		this.reader.close();
+		assertEquals(Map.of("0", 1L), executionContext.get("topic.partition.next.offsets"));
+	}
+
+	@Test
+	void testReopenFinishedPartitionTwiceDoesNotReadAgain() throws Exception {
+		sendValues("topic21", 3);
+		this.consumerProperties.setProperty(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+		ExecutionContext executionContext = new ExecutionContext();
+		this.reader = reader("topic21", null, 0);
+		this.reader.open(executionContext);
+		assertEquals(List.of("val0", "val1", "val2"), readAll());
+		this.reader.update(executionContext);
+		this.reader.close();
+
+		for (int execution = 0; execution < 2; execution++) {
+			this.reader = reader("topic21", null, 0);
+			this.reader.open(executionContext);
+			assertEquals(List.of(), readAll());
+			this.reader.update(executionContext);
+			this.reader.close();
+		}
+	}
+
+	@Test
+	void testRestartFromPreviousFormatStateEqualToCustomStartOffset() throws Exception {
+		sendValues("topic22", 5);
+		ExecutionContext executionContext = new ExecutionContext();
+		executionContext.put("topic.partition.offsets", Map.of("0", 2L));
+		this.reader = reader("topic22", Map.of(new TopicPartition("topic22", 0), 2L), 0);
+		this.reader.open(executionContext);
+		assertEquals(List.of("val2", "val3", "val4"), readAll());
+		this.reader.close();
+	}
+
+	@Test
+	void testRestartFromPreviousFormatStateDifferentFromCustomStartOffset() throws Exception {
+		sendValues("topic23", 5);
+		ExecutionContext executionContext = new ExecutionContext();
+		executionContext.put("topic.partition.offsets", Map.of("0", 3L));
+		this.reader = reader("topic23", Map.of(new TopicPartition("topic23", 0), 2L), 0);
+		this.reader.open(executionContext);
+		assertEquals(List.of("val4"), readAll());
+		this.reader.close();
+	}
+
+	@Test
+	void testSaveStateDisabledIgnoresAndKeepsSavedOffsets() throws Exception {
+		sendValues("topic24", 3);
+		ExecutionContext executionContext = new ExecutionContext();
+		executionContext.put("topic.partition.offsets", Map.of("0", 1L));
+		executionContext.put("topic.partition.next.offsets", Map.of("0", 2L));
+		this.reader = reader("topic24", null, 0);
+		this.reader.setSaveState(false);
+		this.reader.open(executionContext);
+		assertThat(this.reader.read(), is("val0"));
+		this.reader.update(executionContext);
+		this.reader.close();
+		assertEquals(Map.of("0", 1L), executionContext.get("topic.partition.offsets"));
+		assertEquals(Map.of("0", 2L), executionContext.get("topic.partition.next.offsets"));
+
+		ExecutionContext emptyExecutionContext = new ExecutionContext();
+		this.reader.open(emptyExecutionContext);
+		this.reader.update(emptyExecutionContext);
+		this.reader.close();
+		assertFalse(emptyExecutionContext.containsKey("topic.partition.offsets"));
+		assertFalse(emptyExecutionContext.containsKey("topic.partition.next.offsets"));
+	}
+
+	@Test
+	void testRestartFromPreviousFormatStateComparesWithConfiguredStartOffsetOnReusedReader() throws Exception {
+		sendValues("topic25", 3);
+		this.reader = reader("topic25", null, 0);
+		this.reader.open(new ExecutionContext());
+		assertEquals(List.of("val0", "val1", "val2"), readAll());
+		this.reader.close();
+
+		ExecutionContext executionContext = new ExecutionContext();
+		executionContext.put("topic.partition.offsets", Map.of("0", 0L));
+		this.reader.open(executionContext);
+		assertEquals(List.of("val0", "val1", "val2"), readAll());
+		this.reader.close();
+	}
+
+	@Test
+	void testRestartFromPreviousFormatStateWithoutConfiguredStartOffset() throws Exception {
+		sendValues("topic26", 3);
+		ExecutionContext executionContext = new ExecutionContext();
+		executionContext.put("topic.partition.offsets", Map.of("0", 0L));
+		this.reader = reader("topic26", Map.of(), 0);
+		this.reader.open(executionContext);
+		assertEquals(List.of("val1", "val2"), readAll());
+		this.reader.close();
+	}
+
+	@Test
+	void testRestartPrefersNextOffsetsOverPreviousFormat() throws Exception {
+		sendValues("topic27", 5);
+		ExecutionContext executionContext = new ExecutionContext();
+		executionContext.put("topic.partition.offsets", Map.of("0", 1L));
+		executionContext.put("topic.partition.next.offsets", Map.of("0", 4L));
+		this.reader = reader("topic27", null, 0);
+		this.reader.open(executionContext);
+		assertEquals(List.of("val4"), readAll());
+		this.reader.close();
+	}
+
+	private void sendValues(String topic, int count) throws Exception {
+		for (int i = 0; i < count; i++) {
+			this.template.send(topic, "val" + i).get();
+		}
+	}
+
+	private KafkaItemReader<String, String> reader(String topic, @Nullable Map<TopicPartition, Long> startOffsets,
+			Integer... partitions) {
+		KafkaItemReader<String, String> itemReader = new KafkaItemReader<>(this.consumerProperties, topic, partitions);
+		if (startOffsets != null) {
+			itemReader.setPartitionOffsets(new HashMap<>(startOffsets));
+		}
+		itemReader.setPollTimeout(Duration.ofSeconds(1));
+		return itemReader;
+	}
+
+	private List<String> readAll() {
+		List<String> items = new ArrayList<>();
+		String item;
+		while ((item = this.reader.read()) != null) {
+			items.add(item);
+		}
+		return items;
 	}
 
 }
